@@ -10,6 +10,11 @@ public struct InstalledApp: Sendable, Equatable {
     /// after any of them (`Code` is the `CFBundleName` of Visual Studio Code). The executable's name is left out
     /// because it is often generic (`studio`, `stable`).
     public let names: Set<String>
+    /// `CFBundleShortVersionString`.
+    public let version: String?
+    /// The bundle IDs of the extensions and services inside the app that begin with its own. The others are
+    /// components that many apps carry (`org.sparkle-project.*`).
+    public let extensionIDs: Set<String>
 }
 
 /// The apps that are installed, to tell whose a cache folder is.
@@ -39,14 +44,24 @@ public struct InstalledApps: Sendable {
     /// 2. a folder name known to be unlike any name of its app;
     /// 3. a name of the app, with or without its spaces (`UnityHub`). Apps can share a name, so this can be several.
     public func owners(ofFolderNamed name: String) -> [InstalledApp] {
+        let byID = owners(ofBundleID: name)
+        return byID.isEmpty ? owners(ofName: name) : byID
+    }
+
+    /// The apps with the longest bundle ID that is `name` or the start of it, up to a `.` (step 1 above).
+    func owners(ofBundleID name: String) -> [InstalledApp] {
         let folder = name.lowercased()
-        let byID = apps.filter { app in
+        let matching = apps.filter { app in
             let id = app.bundleID.lowercased()
             return folder == id || folder.hasPrefix(id + ".")
         }
-        if let longest = byID.map(\.bundleID.count).max() {
-            return byID.filter { $0.bundleID.count == longest }
-        }
+        guard let longest = matching.map(\.bundleID.count).max() else { return [] }
+        return matching.filter { $0.bundleID.count == longest }
+    }
+
+    /// The apps that go by `name` (steps 2 and 3 above).
+    func owners(ofName name: String) -> [InstalledApp] {
+        let folder = name.lowercased()
         if let id = Self.unlikelyFolderNames[folder] {
             let known = apps.filter { $0.bundleID == id }
             if !known.isEmpty { return known }
@@ -67,14 +82,28 @@ public struct InstalledApps: Sendable {
     private static func isApp(_ url: URL) -> Bool { url.pathExtension.lowercased() == "app" }
 
     private static func app(at url: URL) -> InstalledApp? {
-        let plist = url.appending(path: "Contents/Info.plist", directoryHint: .notDirectory)
-        guard let data = try? Data(contentsOf: plist),
-              let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-              let bundleID = info["CFBundleIdentifier"] as? String, !bundleID.isEmpty
-        else { return nil }
+        guard let info = Self.info(ofBundleAt: url), let bundleID = Self.bundleID(in: info) else { return nil }
         let displayName = url.deletingPathExtension().lastPathComponent
         let others = ["CFBundleName", "CFBundleDisplayName"].compactMap { info[$0] as? String }.filter { !$0.isEmpty }
-        return InstalledApp(url: url, bundleID: bundleID, displayName: displayName, names: Set([displayName] + others))
+        let inside = ["Contents/PlugIns", "Contents/XPCServices"]
+            .flatMap { realFolders(in: url.appending(path: $0, directoryHint: .isDirectory)) }
+            .compactMap { Self.info(ofBundleAt: $0).flatMap(Self.bundleID(in:)) }
+            .filter { $0.lowercased().hasPrefix(bundleID.lowercased() + ".") }
+        return InstalledApp(
+            url: url, bundleID: bundleID, displayName: displayName, names: Set([displayName] + others),
+            version: info["CFBundleShortVersionString"] as? String, extensionIDs: Set(inside)
+        )
+    }
+
+    /// The `Info.plist` of an app or an extension.
+    private static func info(ofBundleAt url: URL) -> [String: Any]? {
+        guard let data = try? Data(contentsOf: url.appending(path: "Contents/Info.plist", directoryHint: .notDirectory))
+        else { return nil }
+        return try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+    }
+
+    private static func bundleID(in info: [String: Any]) -> String? {
+        (info["CFBundleIdentifier"] as? String).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// The folders directly in `folder` that are not links. Empty when it is missing or unreadable.

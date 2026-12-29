@@ -68,11 +68,14 @@ struct TempHome {
 
     /// Creates an app bundle at `rel` that is nothing but its `Info.plist`.
     @discardableResult
-    func app(_ rel: String, id: String?, name: String? = nil, displayName: String? = nil) throws -> URL {
+    func app(
+        _ rel: String, id: String?, name: String? = nil, displayName: String? = nil, version: String? = nil
+    ) throws -> URL {
         var info: [String: String] = [:]
         info["CFBundleIdentifier"] = id
         info["CFBundleName"] = name
         info["CFBundleDisplayName"] = displayName
+        info["CFBundleShortVersionString"] = version
         let contents = try dir("\(rel)/Contents")
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
             .write(to: contents.appending(path: "Info.plist", directoryHint: .notDirectory))

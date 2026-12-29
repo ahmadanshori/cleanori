@@ -111,6 +111,13 @@ enum Discovery {
         return listSubdirectories(of: home.appending(path: relPath, directoryHint: .isDirectory))
     }
 
+    /// The files and folders in `home/relPath` (no links), sorted by name. Empty when any folder on the way from `home`
+    /// is missing or a link.
+    static func listEntries(of relPath: String, in home: URL) -> [Entry] {
+        guard ProjectDiscovery.containsRealFolder(relPath, in: home) else { return [] }
+        return listChildren(of: home.appending(path: relPath, directoryHint: .isDirectory))
+    }
+
     /// The child folders of `dir` (no files, no links), sorted by name.
     private static func listSubdirectories(of dir: URL) -> [Entry] {
         listChildren(of: dir).filter(\.isDirectory)
