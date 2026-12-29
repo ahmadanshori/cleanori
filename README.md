@@ -8,6 +8,8 @@ not opened in a while, and shows where your disk space goes.
   Homebrew and other tool caches, unavailable iOS simulators, and (unticked by default) browser, Electron and app
   caches, Hugging Face models, old SDKs, DeviceSupport, Archives and Android emulators.
 - **Large Files**: files of 100 MB or more in your home folder, oldest-opened first. Nothing is ticked until you choose.
+- **Duplicates**: files of 1 MB or more with exactly the same content, whatever their names. Nothing is ticked until you
+  choose, and one copy always stays.
 - **Uninstaller**: your apps with what each keeps in your home folder. Remove one together with the leftovers you choose.
 - **Disk Map**: the biggest folders as bubbles; click one to look inside. It only shows sizes.
 
@@ -45,6 +47,10 @@ cannot move what sandboxed apps keep in `~/Library/Containers` and `Group Contai
   leftovers stay. Only what carries the app's own bundle ID starts ticked. Quit an app before you remove
   it. Apps that need an administrator (many from the App Store) or sit in a folder of their own inside Applications
   cannot be removed here; use Finder for those.
+- Duplicates only ever uses the Trash. Right before a copy goes, the one that stays is read again; if it changed or is
+  gone, nothing of that file is moved. Library, hidden folders and project folders are not searched, what is only in
+  iCloud is not downloaded, and what is in Pictures is listed but locked. Copies that macOS stores only once (Duplicate in
+  Finder) are marked "shares space": removing one frees nothing.
 - Anything an app is still using (DerivedData while Xcode runs, a browser's cache while it is open, Gradle caches while a
   Gradle daemon runs) is locked and left alone.
 - A folder in `~/Library/Caches` is listed only when it is named after an installed app, a bundle ID or a known tool.

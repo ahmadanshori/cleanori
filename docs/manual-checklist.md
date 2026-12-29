@@ -161,7 +161,22 @@ home is refused as outside your home folder.
 - [ ] **Owner:** refuse the App Management question once: the report says the app was not removed and its leftovers stay.
 - [ ] **Owner:** VoiceOver reads the rows, Reveal, Remove and the checkboxes in the sheet.
 
-## 5. Settings and permissions
+## 5. Duplicates
+
+- [x] Scratch home, real window (clicks sent from inside the Debug app): four files with copies; a Finder-style clone says
+  "shares space · 0 bytes", the one in Pictures "Protected location"; copies in a repository, a project folder, Library and
+  a hidden folder are not listed, and a stray `package.json` in Downloads does not hide Downloads.
+- [x] With all copies but one ticked, the last checkbox is dimmed and a click on it does nothing.
+- [x] Select all but oldest, Move to Trash, Cancel: nothing changed. Confirmed: the six ticked copies are in
+  `<scratch>/.Trash`, one copy of each file is still where it was, and the log has six `trash` lines.
+- [x] The real home on this Mac, read only: 0.4 s, one pair (247 MB), the same as an independent script finds.
+- [x] Overview with five cards and the empty list, light and dark.
+- [ ] **Owner:** scan your Mac in the app and look through the list. If Desktop and Documents are in iCloud, check that
+  files with a cloud icon still have it afterwards.
+- [ ] **Owner:** move one real duplicate to the Trash, open the copy that stayed, and put the other back.
+- [ ] **Owner:** VoiceOver reads the file names, the copies with their checkboxes, and the buttons at the bottom.
+
+## 6. Settings and permissions
 
 - [x] Settings opens with ⌘, as "Cleanori Settings": Inactive project threshold, Project folders with Add… and Remove,
   Large Files minimum size (100 MB, 500 MB, 1 GB, 5 GB).
@@ -195,7 +210,7 @@ home is refused as outside your home folder.
 - [ ] **Owner:** on your Mac the banner matches reality. After granting Full Disk Access to Cleanori (see above) and
   restarting the app, the banner is gone and fewer sizes are marked `≈`.
 
-## 6. Window and appearance
+## 7. Window and appearance
 
 - [x] Dark mode: Overview, Developer Junk, Large Files, the sheets, the report banners, Settings and the Full Disk
   Access banner looked right in screenshots. Disk Map in dark mode was checked in an earlier round of screenshots.
