@@ -464,26 +464,3 @@ private struct SelectionBar: View {
         }
     }
 }
-
-/// The outlined capsule of a secondary action in the bottom bar.
-private struct OutlineButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Label(configuration: configuration)
-    }
-
-    private struct Label: View {
-        let configuration: ButtonStyleConfiguration
-        @Environment(\.isEnabled) private var isEnabled
-
-        var body: some View {
-            configuration.label
-                .font(.system(size: 12))
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 5)
-                .overlay(Capsule().strokeBorder(Color(light: Color(hex: 0x000000, opacity: 0.25), dark: Color(hex: 0xFFFFFF, opacity: 0.25))))
-                .contentShape(Capsule())
-                .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
-        }
-    }
-}

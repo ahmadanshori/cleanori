@@ -29,12 +29,14 @@ final class AppModel {
 
     let junk: DeveloperJunkModel
     let largeFiles: LargeFilesModel
+    let uninstaller: UninstallerModel
     let diskMap: DiskMapModel
 
     init(settings: AppSettings = AppSettings()) {
         self.settings = settings
         junk = DeveloperJunkModel(settings: settings)
         largeFiles = LargeFilesModel(settings: settings)
+        uninstaller = UninstallerModel(settings: settings)
         diskMap = DiskMapModel(settings: settings)
         refreshFullDiskAccess()
     }
@@ -92,6 +94,11 @@ final class AppModel {
             return ScanSummary(
                 bytes: cleanable.reduce(0) { $0 + $1.bytes },
                 detail: cleanable.count == 1 ? "1 file" : "\(cleanable.count) files"
+            )
+        case .uninstaller:
+            guard let entries = uninstaller.entries else { return nil }
+            return ScanSummary(
+                bytes: entries.reduce(0) { $0 + $1.totalBytes }, detail: entries.count == 1 ? "1 app" : "\(entries.count) apps"
             )
         case .diskMap:
             guard let root = diskMap.root else { return nil }

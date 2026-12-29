@@ -37,7 +37,7 @@ private struct RootView: View {
             #if DEBUG
             // A manual check without clicking. It only ever scans, never cleans or moves anything:
             // CLEANORI_AUTOSCAN=1 opens Developer Junk and scans, CLEANORI_AUTOSCAN=largefiles does the same for Large Files
-            // and CLEANORI_AUTOSCAN=diskmap for Disk Map (which scans CLEANORI_HOME, or the real home when that is unset).
+            // CLEANORI_AUTOSCAN=uninstaller for the Uninstaller, and CLEANORI_AUTOSCAN=diskmap for Disk Map (which scans CLEANORI_HOME, or the real home when that is unset).
             switch ProcessInfo.processInfo.environment["CLEANORI_AUTOSCAN"]?.lowercased() {
             case "1":
                 model.selection = .developerJunk
@@ -45,6 +45,9 @@ private struct RootView: View {
             case "largefiles":
                 model.selection = .largeFiles
                 await model.largeFiles.scan()
+            case "uninstaller":
+                model.selection = .uninstaller
+                await model.uninstaller.scan()
             case "diskmap":
                 model.selection = .diskMap
                 await model.diskMap.scan()
@@ -65,6 +68,7 @@ private struct RootView: View {
         case .overview: OverviewView()
         case .developerJunk: DeveloperJunkView()
         case .largeFiles: LargeFilesView()
+        case .uninstaller: UninstallerView()
         case .diskMap: DiskMapView()
         }
     }

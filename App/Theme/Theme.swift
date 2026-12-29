@@ -6,7 +6,7 @@ import SwiftUI
 
 /// A screen of the app. Carries what the sidebar, the banners and the Overview cards need to show it.
 enum Module: String, CaseIterable, Identifiable {
-    case overview, developerJunk, largeFiles, diskMap
+    case overview, developerJunk, largeFiles, uninstaller, diskMap
 
     var id: String { rawValue }
 
@@ -15,6 +15,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .overview: "Overview"
         case .developerJunk: "Developer Junk"
         case .largeFiles: "Large Files"
+        case .uninstaller: "Uninstaller"
         case .diskMap: "Disk Map"
         }
     }
@@ -24,6 +25,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .overview: "square.grid.2x2.fill"
         case .developerJunk: "trash.fill"
         case .largeFiles: "doc.fill"
+        case .uninstaller: "xmark.app.fill"
         case .diskMap: "circle.hexagongrid.fill"
         }
     }
@@ -34,6 +36,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .overview: "Your disk at a glance"
         case .developerJunk: "Caches and builds that can be regenerated"
         case .largeFiles: "Big files you have not opened in a while"
+        case .uninstaller: "Remove apps with everything they leave behind"
         case .diskMap: "See which folders take the most space"
         }
     }
@@ -42,7 +45,7 @@ enum Module: String, CaseIterable, Identifiable {
     var sidebarGroup: String? {
         switch self {
         case .overview: nil
-        case .developerJunk, .largeFiles: "Cleanup"
+        case .developerJunk, .largeFiles, .uninstaller: "Cleanup"
         case .diskMap: "Space"
         }
     }
@@ -53,6 +56,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .overview: [Color(hex: 0xA77BFF), Color(hex: 0x5B5BF0)]
         case .developerJunk: [Color(hex: 0x18B39A), Color(hex: 0x0D6F80), Color(hex: 0x123C5C)]
         case .largeFiles: [Color(hex: 0xFFB35C), Color(hex: 0xF0742F), Color(hex: 0x7A2E1A)]
+        case .uninstaller: [Color(hex: 0xFF7A7A), Color(hex: 0xD93A4A), Color(hex: 0x6B1A2E)]
         case .diskMap: [Color(hex: 0xD55BC4), Color(hex: 0x8A3FD6), Color(hex: 0x3B2A73)]
         }
     }
@@ -93,6 +97,14 @@ enum Theme {
         endPoint: UnitPoint(x: 1, y: 0.75)
     )
 
+    /// The Uninstaller's red: its ticked checkboxes, and the capsule behind its Scan and Move to Trash.
+    static let uninstallerAccent = Color(hex: 0xD93A4A)
+    static let uninstallerPrimaryGradient = LinearGradient(
+        colors: [Color(hex: 0xD93A4A), Color(hex: 0xA82338)],
+        startPoint: UnitPoint(x: 0, y: 0.25),
+        endPoint: UnitPoint(x: 1, y: 0.75)
+    )
+
     /// The capsule behind Disk Map's Scan: the purple of its banner, a little darker at the end so the white label
     /// stays readable.
     static let diskMapPrimaryGradient = LinearGradient(
@@ -112,6 +124,8 @@ enum Theme {
     /// darker than the window there.
     static let cardBackground = Color(light: Color(nsColor: .controlBackgroundColor), dark: Color(hex: 0xFFFFFF, opacity: 0.045))
     static let cardBorder = Color(nsColor: .separatorColor)
+    /// The hairline between two rows of a list.
+    static let rowDivider = Color(light: Color(hex: 0x000000, opacity: 0.07), dark: Color(hex: 0xFFFFFF, opacity: 0.06))
     /// Unticked checkbox outline.
     static let checkboxBorder = Color(light: Color(hex: 0xA8A8AD), dark: Color(hex: 0x66666B))
     /// Text that says something is locked ("Xcode is running", "1 locked"). Darker in light mode so it stays readable.

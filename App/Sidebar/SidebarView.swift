@@ -48,11 +48,11 @@ struct SidebarView: View {
             .listRowInsets(EdgeInsets())
     }
 
-    /// The size on the right of a row. A cleanup module that has not been scanned shows a dash; Overview and
-    /// Disk Map show nothing.
+    /// The size on the right of a row. A cleanup module that has not been scanned shows a dash; Overview, the
+    /// Uninstaller and Disk Map show nothing: their sizes are not space to get back.
     private func value(for module: Module) -> SidebarRow.Value? {
         switch module {
-        case .overview, .diskMap:
+        case .overview, .uninstaller, .diskMap:
             nil
         case .developerJunk, .largeFiles:
             if let scan = model.lastScan(of: module) {
