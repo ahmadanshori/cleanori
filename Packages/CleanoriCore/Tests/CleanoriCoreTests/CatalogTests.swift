@@ -223,6 +223,25 @@ private func names(_ items: [DiscoveredItem]) -> [String] {
     #expect(try await discover("xcode.archives", in: home).isEmpty)
 }
 
+@Test func foldersBehindALinkedParentAreNotListed() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    // Moved to another disk and linked back. `Cleaner` refuses to go through a link, so listing them would promise
+    // space that can never be freed.
+    for (link, inside) in [
+        (".cargo", "registry/x"), ("go", "pkg/mod/x"), (".cache", "huggingface/hub/x"), ("Library/Caches", "pip/x"),
+        ("Library/Developer", "Xcode/DerivedData/A/x"), (".gradle", "caches/x"),
+    ] {
+        let name = link.replacing("/", with: "-")
+        try home.file("Disk/\(name)/\(inside)", bytes: 16)
+        try home.file("Disk/Library-Caches/Firefox/x", bytes: 16)
+        try home.file("Disk/Library-Caches/com.x.App/x", bytes: 16)
+        try home.dir("Library")
+        try home.symlink(link, to: home.url.appending(path: "Disk/\(name)"))
+    }
+    let items = try await JunkScanner(env: .test(home: home)).scan().groups.flatMap(\.items)
+    #expect(items.map(\.displayName) == [])
+}
+
 @Test func discoveryDoesNotFollowASymlinkedParentFolder() async throws {
     let home = try TempHome(); defer { home.cleanup() }
     let outside = try home.dir("Elsewhere/DerivedData")
@@ -260,6 +279,8 @@ private func names(_ items: [DiscoveredItem]) -> [String] {
     #expect(LockCondition.cargo == .processRunning(executable: "cargo", argumentContains: nil, name: "Cargo"))
     #expect(LockCondition.go == .processRunning(executable: "go", argumentContains: nil, name: "Go"))
     #expect(LockCondition.swiftBuild == .processRunning(executable: "swift-build", argumentContains: nil, name: "Swift build"))
+    #expect(LockCondition.swiftTest == .processRunning(executable: "swift-test", argumentContains: nil, name: "Swift test"))
+    #expect(LockCondition.swiftRun == .processRunning(executable: "swift-run", argumentContains: nil, name: "Swift run"))
 }
 
 @Test func processLockMatchesArguments() {
@@ -321,7 +342,7 @@ private func names(_ items: [DiscoveredItem]) -> [String] {
         ("cache.go", .packageCaches, .delete, .always, [.go], "Go"),
         ("build.rust", .rustTargets, .delete, .ifInactive, [.cargo], "Rust target"),
         ("build.flutter", .flutterBuilds, .delete, .ifInactive, [], "Flutter builds"),
-        ("build.swift", .swiftBuilds, .delete, .ifInactive, [.swiftBuild], "Swift .build"),
+        ("build.swift", .swiftBuilds, .delete, .ifInactive, [.swiftBuild, .swiftTest, .swiftRun], "Swift .build"),
         ("gradle.caches", .gradle, .delete, .always, [.androidStudio, .gradleDaemon], "Gradle caches"),
         ("gradle.wrappers", .gradle, .delete, .always, [.gradleDaemon], "Old wrappers"),
         ("cache.tools", .toolCaches, .delete, .always, [], "Other tool caches"),

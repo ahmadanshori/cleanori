@@ -33,7 +33,7 @@ struct DeveloperJunkView: View {
         case .idle:
             StartPage(
                 module: .developerJunk,
-                message: "Finds Xcode DerivedData, node_modules, package and Gradle caches, project builds, simulators and old SDKs. Everything listed can be regenerated, and you choose what to clean."
+                message: "Finds Xcode DerivedData, node_modules, package and Gradle caches, project builds, browser and app caches, simulators and old SDKs. Most of it can be regenerated: open a group to see what comes back and what does not. You choose what to clean."
             ) { Task { await model.scan() } }
         case .scanning(let progress):
             ScanningPage(module: .developerJunk, progress: progress) { model.cancelScan() }

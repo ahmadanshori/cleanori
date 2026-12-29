@@ -30,7 +30,7 @@ struct SettingsView: View {
                     }
                 }
             } footer: {
-                note("A project not worked on for this many days is inactive, and its node_modules are ticked by default. It applies to the next Developer Junk scan.")
+                note("A project not worked on for this many days is inactive, and its node_modules and its Rust, Flutter and Swift builds are ticked by default. It applies to the next Developer Junk scan.")
             }
 
             Section {

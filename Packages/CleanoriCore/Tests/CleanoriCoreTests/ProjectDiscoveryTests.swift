@@ -600,8 +600,8 @@ private func path(_ rel: String, in home: TempHome) -> String {
     let home = try TempHome(); defer { home.cleanup() }
     try home.file("Developer/r/Cargo.toml", bytes: 16)
     try home.file("Developer/r/target/CACHEDIR.TAG", bytes: 16)
-    try home.file("Developer/f/pubspec.yaml", bytes: 16)
-    try home.file("Developer/f/build/app/x", bytes: 16)
+    try home.text("Developer/f/pubspec.yaml", flutterPubspec)
+    try home.file("Developer/f/build/app/intermediates/x", bytes: 16)
     try home.file("Developer/f/.dart_tool/package_config.json", bytes: 16)
     try home.file("Developer/s/Package.swift", bytes: 16)
     try home.file("Developer/s/.build/debug/x", bytes: 16)
@@ -624,6 +624,43 @@ private func path(_ rel: String, in home: TempHome) -> String {
     // An older cargo leaves only this file.
     try home.file("Developer/own/target/.rustc_info.json", bytes: 16)
     #expect(names(try await discover("build.rust", in: home)) == ["own/target"])
+}
+
+private let flutterPubspec = "name: f\ndependencies:\n  flutter:\n    sdk: flutter\n"
+
+@Test func buildOfAPlainDartPackageIsNotListed() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    // Every Dart package has a pubspec.yaml. In dart-lang/build, `build/` is the source of a package.
+    try home.text("Developer/dart/pubspec.yaml", "name: workspace\nworkspace:\n  - build\n")
+    try home.text("Developer/dart/build/pubspec.yaml", "name: build\n")
+    try home.file("Developer/dart/build/lib/src/builder.dart", bytes: 16)
+    try home.file("Developer/server/pubspec.yaml", bytes: 16)
+    try home.file("Developer/server/build/app/intermediates/x", bytes: 16)
+    try home.file("Developer/server/.dart_tool/package_config.json", bytes: 16)
+    // What `.dart_tool` holds is the same with or without Flutter.
+    #expect(names(try await discover("build.flutter", in: home)) == ["server/.dart_tool"])
+}
+
+@Test func buildThatFlutterDidNotMakeIsNotListed() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.text("Developer/scripts/pubspec.yaml", flutterPubspec)
+    try home.file("Developer/scripts/build/release.sh", bytes: 16)
+    // Even next to real output, a package of its own in there is source.
+    try home.text("Developer/mixed/pubspec.yaml", flutterPubspec)
+    try home.file("Developer/mixed/build/web/main.dart.js", bytes: 16)
+    try home.text("Developer/mixed/build/pubspec.yaml", "name: build\n")
+    #expect(try await discover("build.flutter", in: home).isEmpty)
+}
+
+@Test(arguments: [
+    ".last_build_id", "flutter_assets/x", "app/intermediates/x", "app/outputs/x", "ios/iphoneos/x",
+    "ios/iphonesimulator/x", "macos/Build/x", "web/main.dart.js", "linux/x64/x", "windows/x64/x",
+])
+func buildThatFlutterMadeIsListed(mark: String) async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.text("Developer/f/pubspec.yaml", flutterPubspec)
+    try home.file("Developer/f/build/\(mark)", bytes: 16)
+    #expect(names(try await discover("build.flutter", in: home)) == ["f/build"], "\(mark)")
 }
 
 @Test func buildNeedsAPubspec() async throws {
@@ -663,7 +700,8 @@ private func path(_ rel: String, in home: TempHome) -> String {
     let now = wholeSecondNow()
     for (name, days) in [("new", 1), ("old", 100)] {
         try home.file("Developer/\(name)/Cargo.toml", bytes: 16, modified: now.daysEarlier(days))
-        try home.file("Developer/\(name)/target/CACHEDIR.TAG", bytes: 16, modified: now.daysEarlier(days))
+        try home.file("Developer/\(name)/target/CACHEDIR.TAG", bytes: 16)
+        try home.setModified("Developer/\(name)/target", now.daysEarlier(days))
     }
     let items = try await JunkScanner(env: .test(home: home, now: now)).scan()
         .groups.first { $0.id == .rustTargets }?.items ?? []
@@ -675,4 +713,32 @@ private func path(_ rel: String, in home: TempHome) -> String {
     #expect(old.isSelectedByDefault)
     #expect(old.badges.isEmpty)
     #expect(old.detail == "100 days")
+}
+
+@Test(arguments: [
+    ("build.rust", "Cargo.toml", "target", ["CACHEDIR.TAG", "debug/incremental/a-1/x"], "debug/incremental"),
+    ("build.rust", "Cargo.toml", "target", ["CACHEDIR.TAG", "arm/release/deps/x"], "arm/release/deps"),
+    ("build.swift", "Package.swift", ".build", ["arm/debug/x"], "arm/debug"),
+])
+func aBuildInUseKeepsItsProjectActive(
+    ruleID: String, manifest: String, folder: String, files: [String], touched: String
+) async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    let now = wholeSecondNow()
+    // In a workspace the sources sit deeper than the two levels that are searched for changes.
+    try home.file("Developer/ws/\(manifest)", bytes: 16)
+    try home.file("Developer/ws/crates/a/src/main.rs", bytes: 16)
+    for file in files { try home.file("Developer/ws/\(folder)/\(file)", bytes: 16) }
+    try home.setModified("Developer/ws", now.daysEarlier(150))
+    let idle = try #require(try await discover(ruleID, in: home, now: now).first)
+    #expect(idle.badges.isEmpty)
+    #expect(idle.detail == "150 days")
+
+    // A build ran today: all it leaves near the top is a new date on a folder.
+    try FileManager.default.setAttributes(
+        [.modificationDate: now], ofItemAtPath: path("Developer/ws/\(folder)/\(touched)", in: home)
+    )
+    let inUse = try #require(try await discover(ruleID, in: home, now: now).first)
+    #expect(inUse.badges == [.active])
+    #expect(inUse.detail == "today")
 }

@@ -105,8 +105,38 @@ enum ProjectDiscovery {
             && (hasFile("target/CACHEDIR.TAG", in: project) || hasFile("target/.rustc_info.json", in: project))
     }
 
-    /// `pubspec.yaml`, a Dart or Flutter project.
+    /// `pubspec.yaml`: any Dart package, Flutter or not.
     static func hasPubspec(_ project: URL) -> Bool { hasFile("pubspec.yaml", in: project) }
+
+    /// A project that uses the Flutter SDK and whose `build` was made by its tools.
+    ///
+    /// Neither a pubspec nor the name `build` is enough: plain Dart packages keep source in a folder of that name (the
+    /// `build` package of dart-lang/build is one). So `build` must hold something only Flutter's tools put there, and
+    /// must not be a package itself.
+    static func hasFlutterBuild(_ project: URL) -> Bool {
+        let build = project.appending(path: "build", directoryHint: .isDirectory)
+        return usesFlutter(project) && !hasPubspec(build)
+            && flutterOutput.contains { fileType(at: build.appending(path: $0, directoryHint: .notDirectory)) != nil }
+    }
+
+    /// What Flutter's tools leave in `build`, by platform.
+    private static let flutterOutput = [
+        ".last_build_id", "flutter_assets",
+        "app/intermediates", "app/outputs",
+        "ios/iphoneos", "ios/iphonesimulator", "macos/Build",
+        "web/main.dart.js", "web/flutter_bootstrap.js", "web/flutter_service_worker.js",
+        "linux/x64", "linux/arm64", "windows/x64", "windows/arm64",
+    ]
+
+    /// Whether the pubspec depends on the Flutter SDK (`sdk: flutter`).
+    private static func usesFlutter(_ project: URL) -> Bool {
+        guard hasPubspec(project),
+              let data = try? Data(contentsOf: project.appending(path: "pubspec.yaml", directoryHint: .notDirectory))
+        else { return false }
+        return String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).contains { line in
+            line.wholeMatch(of: /\s+sdk:\s*["']?flutter["']?\s*(#.*)?/) != nil
+        }
+    }
 
     /// `Package.swift`.
     static func hasSwiftPackage(_ project: URL) -> Bool { hasFile("Package.swift", in: project) }
@@ -272,6 +302,28 @@ enum ProjectDiscovery {
         return newest
     }
 
+    /// The newest modification date of `folder` itself and of everything at most three levels inside it, folders
+    /// included. A build changes little near the top of its folder: an ordinary `cargo build` only leaves a new date on
+    /// `target/debug` or on the `incremental` folder in it.
+    static func newestChange(insideBuildFolder folder: URL) -> Date? {
+        var newest = modificationDate(of: folder)
+        guard let enumerator = FileManager.default.enumerator(
+            at: folder, includingPropertiesForKeys: activityKeys, options: [], errorHandler: { _, _ in true }
+        ) else { return newest }
+        func visitNext() -> Bool {
+            guard let url = enumerator.nextObject() as? URL else { return false }
+            guard let values = try? url.resourceValues(forKeys: activityKeySet) else { return true }
+            // Only called on a folder; see `newestChange(in:)`.
+            if values.isDirectory == true, enumerator.level >= 3 { enumerator.skipDescendants() }
+            if values.isSymbolicLink != true, let date = values.contentModificationDate, newest.map({ date > $0 }) ?? true {
+                newest = date
+            }
+            return true
+        }
+        while autoreleasepool(invoking: visitNext) {}
+        return newest
+    }
+
     private static func modificationDate(of url: URL) -> Date? {
         try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
     }
@@ -321,30 +373,51 @@ extension Discovery {
 
     /// Each of `artifacts` (folders relative to a project, such as `android/app/build`) that exists in a
     /// project accepted by `marker`, named `<project path below its root>/<artifact>`
-    /// (`kavitorihr/kavitorihr_mobile/android/app/build`). Each item carries its project's last activity, and with
-    /// `showsActivity` it says so like `nodeModules()` does, for a rule that ticks only inactive projects.
-    static func projectBuilds(
-        artifacts: [String], marker: @escaping @Sendable (URL) -> Bool, showsActivity: Bool = false
-    ) -> Function {
+    /// (`kavitorihr/kavitorihr_mobile/android/app/build`). Each item carries its project's last activity.
+    static func projectBuilds(artifacts: [String], marker: @escaping @Sendable (URL) -> Bool) -> Function {
+        projectBuilds(artifacts.map { BuildFolder(path: $0, marker: marker) }, countsBuilding: false)
+    }
+
+    /// A build folder, relative to a project, and what the project must look like for it to be one.
+    struct BuildFolder: Sendable {
+        let path: String
+        let marker: @Sendable (URL) -> Bool
+
+        func exists(in project: URL) -> Bool {
+            // A folder that is not there is the common case, so that is checked before the marker.
+            ProjectDiscovery.containsRealFolder(path, in: project) && marker(project)
+        }
+    }
+
+    /// Like `projectBuilds(artifacts:marker:)`, with a marker for each folder. With `countsBuilding`, for a rule that
+    /// ticks only inactive projects, building a project counts as working on it, and each item says how long ago that
+    /// was, like `nodeModules()` does.
+    static func projectBuilds(_ folders: [BuildFolder], countsBuilding: Bool) -> Function {
         { env in
             let now = env.now()
-            // A folder without any artifact is the common case, so that is checked before the marker.
             let projects = try ProjectDiscovery.projects(in: env) { project in
-                artifacts.contains { ProjectDiscovery.containsRealFolder($0, in: project) } && marker(project)
+                folders.contains { $0.exists(in: project) }
             }
-            return projects.flatMap { project in
-                let isActive = project.isActive(at: now, inactiveAfterDays: env.inactiveAfterDays)
-                return artifacts
-                    .filter { ProjectDiscovery.containsRealFolder($0, in: project.root) }
-                    .map { artifact in
-                        DiscoveredItem(
-                            url: project.root.appending(path: artifact, directoryHint: .isDirectory),
-                            displayName: "\(project.name)/\(artifact)",
-                            detail: showsActivity ? relativeAge(of: project.lastActivity, now: now) : nil,
-                            lastActivity: project.lastActivity,
-                            badges: showsActivity && isActive ? [.active] : []
-                        )
-                    }
+            return projects.flatMap { project -> [DiscoveredItem] in
+                let present = folders.filter { $0.exists(in: project.root) }.map(\.path)
+                func url(_ path: String) -> URL { project.root.appending(path: path, directoryHint: .isDirectory) }
+
+                var lastActivity = project.lastActivity
+                if countsBuilding {
+                    let builds = present.compactMap { ProjectDiscovery.newestChange(insideBuildFolder: url($0)) }
+                    lastActivity = builds.reduce(lastActivity, max)
+                }
+                let isActive = Project(root: project.root, lastActivity: lastActivity, name: project.name)
+                    .isActive(at: now, inactiveAfterDays: env.inactiveAfterDays)
+                return present.map { path in
+                    DiscoveredItem(
+                        url: url(path),
+                        displayName: "\(project.name)/\(path)",
+                        detail: countsBuilding ? relativeAge(of: lastActivity, now: now) : nil,
+                        lastActivity: lastActivity,
+                        badges: countsBuilding && isActive ? [.active] : []
+                    )
+                }
             }
         }
     }

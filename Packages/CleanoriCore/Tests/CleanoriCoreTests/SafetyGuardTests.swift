@@ -301,6 +301,18 @@ func artifactFoldersSkipOnlyTheProjectFolderCheck(name: String) throws {
     #expect(g.check(protectedBuild, method: .delete, isCatalogItem: true) == .denied("Protected location"), "\(name)")
 }
 
+@Test(arguments: ["pubspec.yaml", "Cargo.toml"])
+func aPackageInAFolderNamedBuildIsStillDenied(marker: String) throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    let g = SafetyGuard(home: home.url)
+    // No tool writes these at the top of its output, so the folder is a package that happens to be called `build`.
+    for name in ["build", "target", "thing"] {
+        let folder = try home.dir("Developer/proj/\(name)")
+        try home.file("Developer/proj/\(name)/\(marker)", bytes: 8)
+        #expect(g.check(folder, method: .delete, isCatalogItem: true) == .denied("Is a project folder"), "\(name)")
+    }
+}
+
 @Test func artifactFolderContainingGitIsStillDenied() throws {
     let home = try TempHome(); defer { home.cleanup() }
     let g = SafetyGuard(home: home.url)

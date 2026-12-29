@@ -349,7 +349,8 @@ private func setAccessDate(_ date: Date, of url: URL) throws {
     let home = try TempHome(); defer { home.cleanup() }
     try home.file("Developer/r/Cargo.toml", bytes: 16)
     try home.file("Developer/r/target/CACHEDIR.TAG", bytes: 16)
-    try home.file("Developer/f/pubspec.yaml", bytes: 16)
+    try home.text("Developer/f/pubspec.yaml", "dependencies:\n  flutter:\n    sdk: flutter\n")
+    try home.file("Developer/dart/pubspec.yaml", bytes: 16)
     try home.file("Developer/s/Package.swift", bytes: 16)
     let managed = [
         "Developer/r/target/release/r.bin",
@@ -361,7 +362,9 @@ private func setAccessDate(_ date: Date, of url: URL) throws {
     ]
     for rel in managed { try home.file(rel, bytes: 2 << 20) }
     // Common names, with no Cargo or Flutter project around them.
-    let free = ["Developer/other/target/plan.mov", "Developer/other/build/render.mov"]
+    let free = [
+        "Developer/other/target/plan.mov", "Developer/other/build/render.mov", "Developer/dart/build/render.mov",
+    ]
     for rel in free { try home.file(rel, bytes: 2 << 20) }
 
     let files = try await makeFinder(in: home).find(minBytes: 1 << 20)

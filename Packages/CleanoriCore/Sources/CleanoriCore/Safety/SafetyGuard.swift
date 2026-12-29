@@ -59,6 +59,10 @@ public struct SafetyGuard: Sendable {
             if name.lowercased() == ".git" || (kind == .directory && Self.hasEntry(".git", inDirectory: path)) {
                 return .denied("Contains a git repository")
             }
+            // No tool writes these into its output, so not even a folder called `build` may hold one.
+            if kind == .directory, Self.sourceMarkerFiles.contains(where: { Self.hasEntry($0, inDirectory: path) }) {
+                return .denied("Is a project folder")
+            }
             // Build-artifact folders legitimately carry project markers (`.next/package.json`,
             // `Pods/Pods.xcodeproj`), so they skip this one check (Ruling R1); the rest still applies.
             if kind == .directory, !Self.artifactFolderNames.contains(name), Self.isProjectFolder(atPath: path) {
@@ -95,6 +99,9 @@ public struct SafetyGuard: Sendable {
     private static let artifactFolderNames: Set<String> = [
         "node_modules", ".next", ".expo", "build", "Pods", ".gradle",
     ]
+
+    /// Manifests that mark source code whatever the folder is called.
+    private static let sourceMarkerFiles = ["pubspec.yaml", "Cargo.toml"]
 
     private static let projectMarkerFiles = [
         "package.json", "Package.swift", "settings.gradle", "settings.gradle.kts",

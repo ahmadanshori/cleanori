@@ -4,17 +4,22 @@ import Foundation
 private struct Browser {
     /// Below `Library/Caches`.
     let folder: String
-    let bundleID: String
+    /// Every edition that uses the folder.
+    let bundleIDs: [String]
     let name: String
 
     static let all = [
-        Browser(folder: "Google/Chrome", bundleID: "com.google.Chrome", name: "Google Chrome"),
-        Browser(folder: "Google/Chrome Canary", bundleID: "com.google.Chrome.canary", name: "Chrome Canary"),
-        Browser(folder: "Microsoft Edge", bundleID: "com.microsoft.edgemac", name: "Microsoft Edge"),
-        Browser(folder: "BraveSoftware/Brave-Browser", bundleID: "com.brave.Browser", name: "Brave"),
-        Browser(folder: "Firefox", bundleID: "org.mozilla.firefox", name: "Firefox"),
-        Browser(folder: "Vivaldi", bundleID: "com.vivaldi.Vivaldi", name: "Vivaldi"),
-        Browser(folder: "Chromium", bundleID: "org.chromium.Chromium", name: "Chromium"),
+        Browser(folder: "Google/Chrome", bundleIDs: ["com.google.Chrome"], name: "Google Chrome"),
+        Browser(folder: "Google/Chrome Canary", bundleIDs: ["com.google.Chrome.canary"], name: "Chrome Canary"),
+        Browser(folder: "Microsoft Edge", bundleIDs: ["com.microsoft.edgemac"], name: "Microsoft Edge"),
+        Browser(folder: "BraveSoftware/Brave-Browser", bundleIDs: ["com.brave.Browser"], name: "Brave"),
+        Browser(
+            folder: "Firefox",
+            bundleIDs: ["org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly"],
+            name: "Firefox"
+        ),
+        Browser(folder: "Vivaldi", bundleIDs: ["com.vivaldi.Vivaldi"], name: "Vivaldi"),
+        Browser(folder: "Chromium", bundleIDs: ["org.chromium.Chromium"], name: "Chromium"),
     ]
 }
 
@@ -30,19 +35,19 @@ extension Discovery {
     /// whether it is in use.
     static func browserAndElectronCaches() -> Function {
         { env in
-            let caches = env.home.appending(path: cachesFolder, directoryHint: .isDirectory)
-            let browsers = Browser.all.filter { ProjectDiscovery.containsRealFolder($0.folder, in: caches) }.map { browser in
-                DiscoveredItem(
-                    url: caches.appending(path: browser.folder, directoryHint: .isDirectory),
+            let browsers = Browser.all.compactMap { browser -> DiscoveredItem? in
+                let folder = "\(cachesFolder)/\(browser.folder)"
+                guard ProjectDiscovery.containsRealFolder(folder, in: env.home) else { return nil }
+                return DiscoveredItem(
+                    url: env.home.appending(path: folder, directoryHint: .isDirectory),
                     displayName: browser.folder,
                     detail: browser.name,
-                    locks: [.appRunning(bundleID: browser.bundleID, name: browser.name)]
+                    locks: browser.bundleIDs.map { .appRunning(bundleID: $0, name: browser.name) }
                 )
             }
 
             let apps = InstalledApps.find(in: env.applicationFolders)
-            let support = env.home.appending(path: supportFolder, directoryHint: .isDirectory)
-            let electron = listSubdirectories(of: support).flatMap { folder -> [DiscoveredItem] in
+            let electron = listSubdirectories(of: supportFolder, in: env.home).flatMap { folder -> [DiscoveredItem] in
                 let present = electronCacheFolders.filter { ProjectDiscovery.containsRealFolder($0, in: folder.url) }
                 guard present.contains(where: chromiumMarks.contains) else { return [] }
                 let owners = apps.owners(ofFolderNamed: folder.name)
@@ -66,21 +71,16 @@ extension Discovery {
     static func appCaches() -> Function {
         { env in
             let apps = InstalledApps.find(in: env.applicationFolders)
-            let caches = env.home.appending(path: cachesFolder, directoryHint: .isDirectory)
-            return listSubdirectories(of: caches).compactMap { folder in
+            return listSubdirectories(of: cachesFolder, in: env.home).compactMap { folder in
                 let name = folder.name.lowercased()
                 guard !name.hasPrefix("com.apple."), !cachesOfOtherRules.contains(name) else { return nil }
                 var item = folder.item
                 let owners = apps.owners(ofFolderNamed: folder.name)
-                if !owners.isEmpty {
-                    item.detail = owners.map(\.displayName).joined(separator: ", ")
-                    item.locks = locks(of: owners)
-                } else if isBundleID(folder.name) {
-                    // Its app is not where apps are installed, but it may still be running.
-                    item.locks = [.appRunning(bundleID: folder.name, name: folder.name)]
-                } else if !toolCaches.contains(name) {
-                    return nil
-                }
+                guard !owners.isEmpty || isBundleID(folder.name) || toolCaches.contains(name) else { return nil }
+                if !owners.isEmpty { item.detail = owners.map(\.displayName).joined(separator: ", ") }
+                item.locks = locks(of: owners)
+                // An app that is installed somewhere else can be running all the same.
+                if isBundleID(folder.name) { item.locks.append(.appOfFolderRunning(folder: folder.name)) }
                 return item
             }
         }

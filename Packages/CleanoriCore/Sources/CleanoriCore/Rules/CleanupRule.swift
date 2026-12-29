@@ -57,6 +57,10 @@ public enum DefaultSelection: Sendable {
 public enum LockCondition: Sendable, Equatable {
     /// A GUI app with this bundle identifier is running.
     case appRunning(bundleID: String, name: String)
+    /// An app whose bundle identifier goes with this folder name is running: the same, the start of the folder name
+    /// (`com.x.App` for `com.x.App.ShipIt`), or an ID that begins with it (`com.unity3d.UnityEditor5.x` for
+    /// `com.unity3d.UnityEditor`). For cache folders whose app is not known to be installed.
+    case appOfFolderRunning(folder: String)
     /// A process with this executable name is running, optionally with an argument containing a substring.
     case processRunning(executable: String, argumentContains: String?, name: String)
 
@@ -76,12 +80,26 @@ public enum LockCondition: Sendable, Equatable {
     public static let swiftBuild = LockCondition.processRunning(
         executable: "swift-build", argumentContains: nil, name: "Swift build"
     )
+    /// `swift test` and `swift run` build too, under their own names.
+    public static let swiftTest = LockCondition.processRunning(
+        executable: "swift-test", argumentContains: nil, name: "Swift test"
+    )
+    public static let swiftRun = LockCondition.processRunning(
+        executable: "swift-run", argumentContains: nil, name: "Swift run"
+    )
 
     /// The reason to lock an item right now, or `nil` when the condition does not hold.
     public func evaluate(_ p: any ProcessInspector) -> LockReason? {
         switch self {
         case .appRunning(let bundleID, let name):
             return p.runningBundleIDs().contains(bundleID) ? .appRunning(name: name) : nil
+        case .appOfFolderRunning(let folder):
+            let name = folder.lowercased()
+            let isRunning = p.runningBundleIDs().contains {
+                let id = $0.lowercased()
+                return id.hasPrefix(name) || name.hasPrefix(id + ".")
+            }
+            return isRunning ? .appRunning(name: folder) : nil
         case .processRunning(let executable, let argumentContains, let name):
             let isRunning = p.runningProcesses().contains { process in
                 // `executable` may be a bare name or a full path; match on the program name.

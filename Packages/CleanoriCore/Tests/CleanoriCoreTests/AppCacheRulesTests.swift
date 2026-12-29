@@ -113,6 +113,27 @@ private func names(_ items: [ScanItem]) -> [String] {
     #expect(items.first { $0.displayName == "electron" }.map { $0.lock == nil } == true)
 }
 
+@Test func appCacheOfAnAppInstalledElsewhereIsLockedWhileItRuns() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.file("Library/Caches/com.y.Portable.ShipIt/x", bytes: 16)
+    // The Unity editor is `com.unity3d.UnityEditor5.x` and lives deep in /Applications/Unity.
+    try home.file("Library/Caches/com.unity3d.UnityEditor/x", bytes: 16)
+    try home.file("Library/Caches/com.z.Other/x", bytes: 16)
+
+    let items = try await scan("cache.apps", in: home, running: ["com.y.Portable", "com.unity3d.UnityEditor5.x"])
+
+    let locked = Dictionary(uniqueKeysWithValues: items.map { ($0.displayName, $0.lock != nil) })
+    #expect(locked == ["com.y.Portable.ShipIt": true, "com.unity3d.UnityEditor": true, "com.z.Other": false])
+}
+
+@Test(arguments: ["org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly"])
+func everyFirefoxLocksTheFolderTheyShare(running: String) async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.file("Library/Caches/Firefox/Profiles/x", bytes: 16)
+    let items = try await scan("cache.browsers", in: home, running: [running])
+    #expect(items.map(\.lock) == [.appRunning(name: "Firefox")])
+}
+
 // MARK: - AI models
 
 @Test func huggingFaceOffersOnlyTheModels() async throws {
@@ -150,7 +171,7 @@ private func names(_ items: [ScanItem]) -> [String] {
         "Developer/web/package.json", "Developer/web/node_modules/a/x", "Developer/web/.next/x",
         "Developer/web/android/settings.gradle", "Developer/web/android/app/build/x", "Developer/web/android/.gradle/x",
         "Developer/r/Cargo.toml", "Developer/r/target/CACHEDIR.TAG",
-        "Developer/f/pubspec.yaml", "Developer/f/build/x", "Developer/f/.dart_tool/x",
+        "Developer/f/build/app/outputs/x", "Developer/f/.dart_tool/x",
         "Developer/f/android/settings.gradle", "Developer/f/android/.gradle/x",
         "Developer/f/ios/Podfile", "Developer/f/ios/Pods/x",
         "Developer/s/Package.swift", "Developer/s/.build/x",
@@ -158,6 +179,7 @@ private func names(_ items: [ScanItem]) -> [String] {
     ] {
         try home.file(file, bytes: 16)
     }
+    try home.text("Developer/f/pubspec.yaml", "dependencies:\n  flutter:\n    sdk: flutter\n")
     let caches = [
         "pnpm", "Yarn", "go-build", "Homebrew", "org.swift.swiftpm", "CocoaPods", "ReactNative", "pip",
         "Google/Chrome", "Google/Chrome Canary", "Microsoft Edge", "BraveSoftware/Brave-Browser", "Firefox", "Vivaldi",

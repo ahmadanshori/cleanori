@@ -40,7 +40,7 @@ Without it, macOS asks for each protected folder and some sizes are only estimat
   caches, Hugging Face models) and every Large File go to the Trash.
 - Anything an app is still using (DerivedData while Xcode runs, a browser's cache while it is open, Gradle caches while a
   Gradle daemon runs) is locked and left alone.
-- A cache folder that cannot be tied to an installed app or a known tool is not listed.
+- A folder in `~/Library/Caches` is listed only when it is named after an installed app, a bundle ID or a known tool.
 - Every action is written to `~/Library/Logs/Cleanori/clean-YYYY-MM-DD.jsonl`.
 
 Look over the list before you press **Clean**. Cleanori comes with no warranty (see the license).

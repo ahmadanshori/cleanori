@@ -2,8 +2,8 @@ import Foundation
 
 /// Building blocks for `CleanupRule.discover`.
 ///
-/// Discovery never follows symbolic links: a link is not an item, and a folder that is itself a link is
-/// not listed. Only items that exist are returned. Paths are built with `appending(path:)` so names with
+/// Discovery never follows symbolic links: a link is not an item, and a folder that is itself a link, or lies behind
+/// one below home, is not listed (`Cleaner` would refuse to go through it). Only items that exist are returned. Paths are built with `appending(path:)` so names with
 /// spaces, commas and parentheses (`iPhone14,5 27.0.1 (24A446)`) stay literal.
 ///
 /// The helpers that list a folder's children (`children`, `allButHighestVersion`, `bundles`) return real
@@ -17,7 +17,9 @@ enum Discovery {
     static func fixed(_ relPaths: [String]) -> Function {
         { env in
             relPaths.compactMap { relPath in
-                entry(in: env.home, named: relPath)?.item(named: relPath)
+                let parent = relPath.split(separator: "/").dropLast().joined(separator: "/")
+                guard ProjectDiscovery.containsRealFolder(parent, in: env.home) else { return nil }
+                return entry(in: env.home, named: relPath)?.item(named: relPath)
             }
         }
     }
@@ -29,7 +31,7 @@ enum Discovery {
         where isIncluded: @escaping @Sendable (URL) -> Bool = { _ in true }
     ) -> Function {
         { env in
-            listSubdirectories(of: env.home.appending(path: relPath, directoryHint: .isDirectory))
+            listSubdirectories(of: relPath, in: env.home)
                 .filter { isIncluded($0.url) }
                 .map(\.item)
         }
@@ -43,7 +45,7 @@ enum Discovery {
         isVersion isVersionName: @escaping @Sendable (String) -> Bool = { _ in true }
     ) -> Function {
         { env in
-            let all = listSubdirectories(of: env.home.appending(path: relPath, directoryHint: .isDirectory))
+            let all = listSubdirectories(of: relPath, in: env.home)
                 .filter { isVersionName($0.name) }
             guard let newest = all.max(by: { isVersion($0.name, below: $1.name) }) else { return [] }
             return all.filter { $0.name != newest.name }.map(\.item)
@@ -53,6 +55,7 @@ enum Discovery {
     /// Every `*.<fileExtension>` bundle (a folder) at most `levels` folders below `relPath`, without entering bundles.
     static func bundles(withExtension fileExtension: String, under relPath: String, levels: Int) -> Function {
         { env in
+            guard ProjectDiscovery.containsRealFolder(relPath, in: env.home) else { return [] }
             var found: [DiscoveredItem] = []
             collectBundles(
                 in: env.home.appending(path: relPath, directoryHint: .isDirectory),
@@ -101,8 +104,15 @@ enum Discovery {
         }
     }
 
+    /// The child folders of `home/relPath` (no files, no links), sorted by name. Empty when any folder on the way from
+    /// `home` is missing or a link.
+    static func listSubdirectories(of relPath: String, in home: URL) -> [Entry] {
+        guard ProjectDiscovery.containsRealFolder(relPath, in: home) else { return [] }
+        return listSubdirectories(of: home.appending(path: relPath, directoryHint: .isDirectory))
+    }
+
     /// The child folders of `dir` (no files, no links), sorted by name.
-    static func listSubdirectories(of dir: URL) -> [Entry] {
+    private static func listSubdirectories(of dir: URL) -> [Entry] {
         listChildren(of: dir).filter(\.isDirectory)
     }
 

@@ -31,7 +31,7 @@ public enum Catalog {
     static func isManagedBuildFolder(_ name: String, of project: URL) -> Bool {
         switch name {
         case "target": ProjectDiscovery.hasCargoTarget(project)
-        case "build": ProjectDiscovery.hasPubspec(project)
+        case "build": ProjectDiscovery.hasFlutterBuild(project)
         default: false
         }
     }
@@ -182,7 +182,7 @@ public enum Catalog {
             locks: [.cargo],
             regenerateHint: "Rebuilt by the next cargo build, which can take long for a large project",
             discover: Discovery.projectBuilds(
-                artifacts: ["target"], marker: ProjectDiscovery.hasCargoTarget, showsActivity: true
+                [.init(path: "target", marker: ProjectDiscovery.hasCargoTarget)], countsBuilding: true
             )
         ),
         CleanupRule(
@@ -192,9 +192,10 @@ public enum Catalog {
             method: .delete,
             defaultSelection: .ifInactive,
             regenerateHint: "Rebuilt by the next flutter run, and .dart_tool by flutter pub get",
-            discover: Discovery.projectBuilds(
-                artifacts: ["build", ".dart_tool"], marker: ProjectDiscovery.hasPubspec, showsActivity: true
-            )
+            discover: Discovery.projectBuilds([
+                .init(path: "build", marker: ProjectDiscovery.hasFlutterBuild),
+                .init(path: ".dart_tool", marker: ProjectDiscovery.hasPubspec),
+            ], countsBuilding: true)
         ),
         CleanupRule(
             id: "build.swift",
@@ -202,10 +203,10 @@ public enum Catalog {
             group: .swiftBuilds,
             method: .delete,
             defaultSelection: .ifInactive,
-            locks: [.swiftBuild],
+            locks: [.swiftBuild, .swiftTest, .swiftRun],
             regenerateHint: "Rebuilt by the next swift build, which downloads its packages again",
             discover: Discovery.projectBuilds(
-                artifacts: [".build"], marker: ProjectDiscovery.hasSwiftPackage, showsActivity: true
+                [.init(path: ".build", marker: ProjectDiscovery.hasSwiftPackage)], countsBuilding: true
             )
         ),
         CleanupRule(

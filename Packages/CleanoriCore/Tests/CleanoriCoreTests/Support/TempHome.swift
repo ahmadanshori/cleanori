@@ -31,6 +31,14 @@ struct TempHome {
         return fileURL
     }
 
+    /// Creates a text file, making parent folders as needed.
+    @discardableResult
+    func text(_ rel: String, _ content: String) throws -> URL {
+        let fileURL = try file(rel, bytes: 0)
+        try Data(content.utf8).write(to: fileURL)
+        return fileURL
+    }
+
     @discardableResult
     func dir(_ rel: String) throws -> URL {
         let dirURL = url.appending(path: rel, directoryHint: .isDirectory)
@@ -47,6 +55,15 @@ struct TempHome {
         )
         try FileManager.default.createSymbolicLink(at: linkURL, withDestinationURL: to)
         return linkURL
+    }
+
+    /// Dates `rel` and everything in it, folders included, as if nothing had touched it since.
+    func setModified(_ rel: String, _ date: Date) throws {
+        let top = url.appending(path: rel).path
+        let inside = FileManager.default.enumerator(atPath: top)?.compactMap { $0 as? String } ?? []
+        for path in inside.map({ top + "/" + $0 }) + [top] {
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: path)
+        }
     }
 
     /// Creates an app bundle at `rel` that is nothing but its `Info.plist`.
