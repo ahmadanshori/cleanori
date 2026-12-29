@@ -472,9 +472,7 @@ final class LargeFilesModel {
 
     /// `path` with the home folder written as `~`.
     func tildePath(_ path: String) -> String {
-        if path == homePath { return "~" }
-        if !homePath.isEmpty, path.hasPrefix(homePath + "/") { return "~" + path.dropFirst(homePath.count) }
-        return path
+        path.abbreviatingHome(homePath)
     }
 
     /// "~/Downloads": the folder a file is in.

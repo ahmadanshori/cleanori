@@ -6,7 +6,7 @@ import SwiftUI
 
 /// A screen of the app. Carries what the sidebar, the banners and the Overview cards need to show it.
 enum Module: String, CaseIterable, Identifiable {
-    case overview, developerJunk, largeFiles, uninstaller, diskMap
+    case overview, developerJunk, largeFiles, duplicates, uninstaller, diskMap
 
     var id: String { rawValue }
 
@@ -15,6 +15,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .overview: "Overview"
         case .developerJunk: "Developer Junk"
         case .largeFiles: "Large Files"
+        case .duplicates: "Duplicates"
         case .uninstaller: "Uninstaller"
         case .diskMap: "Disk Map"
         }
@@ -25,6 +26,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .overview: "square.grid.2x2.fill"
         case .developerJunk: "trash.fill"
         case .largeFiles: "doc.fill"
+        case .duplicates: "doc.on.doc.fill"
         case .uninstaller: "xmark.app.fill"
         case .diskMap: "circle.hexagongrid.fill"
         }
@@ -36,6 +38,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .overview: "Your disk at a glance"
         case .developerJunk: "Caches and builds that can be regenerated"
         case .largeFiles: "Big files you have not opened in a while"
+        case .duplicates: "Files with exactly the same content"
         case .uninstaller: "Remove apps with everything they leave behind"
         case .diskMap: "See which folders take the most space"
         }
@@ -45,7 +48,7 @@ enum Module: String, CaseIterable, Identifiable {
     var sidebarGroup: String? {
         switch self {
         case .overview: nil
-        case .developerJunk, .largeFiles, .uninstaller: "Cleanup"
+        case .developerJunk, .largeFiles, .duplicates, .uninstaller: "Cleanup"
         case .diskMap: "Space"
         }
     }
@@ -56,6 +59,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .overview: [Color(hex: 0xA77BFF), Color(hex: 0x5B5BF0)]
         case .developerJunk: [Color(hex: 0x18B39A), Color(hex: 0x0D6F80), Color(hex: 0x123C5C)]
         case .largeFiles: [Color(hex: 0xFFB35C), Color(hex: 0xF0742F), Color(hex: 0x7A2E1A)]
+        case .duplicates: [Color(hex: 0x5AB0FF), Color(hex: 0x2F6FE4), Color(hex: 0x16305F)]
         case .uninstaller: [Color(hex: 0xFF7A7A), Color(hex: 0xD93A4A), Color(hex: 0x6B1A2E)]
         case .diskMap: [Color(hex: 0xD55BC4), Color(hex: 0x8A3FD6), Color(hex: 0x3B2A73)]
         }
@@ -93,6 +97,14 @@ enum Theme {
     /// white label stays readable.
     static let largeFilesPrimaryGradient = LinearGradient(
         colors: [Color(hex: 0xF0742F), Color(hex: 0xC4501D)],
+        startPoint: UnitPoint(x: 0, y: 0.25),
+        endPoint: UnitPoint(x: 1, y: 0.75)
+    )
+
+    /// Duplicates' blue: its ticked checkboxes, and the capsule behind its Scan and Move to Trash.
+    static let duplicatesAccent = Color(hex: 0x2F6FE4)
+    static let duplicatesPrimaryGradient = LinearGradient(
+        colors: [Color(hex: 0x2F6FE4), Color(hex: 0x2450B0)],
         startPoint: UnitPoint(x: 0, y: 0.25),
         endPoint: UnitPoint(x: 1, y: 0.75)
     )
@@ -179,6 +191,14 @@ extension Int64 {
     /// `fileSizeText`, with `≈` in front when the figure may be off (ruling R11).
     func sizeText(approximate: Bool) -> String {
         (approximate ? "≈" : "") + fileSizeText
+    }
+}
+
+extension String {
+    /// A path with the home folder written as `~`.
+    func abbreviatingHome(_ home: String) -> String {
+        if self == home { return "~" }
+        return !home.isEmpty && hasPrefix(home + "/") ? "~" + dropFirst(home.count) : self
     }
 }
 

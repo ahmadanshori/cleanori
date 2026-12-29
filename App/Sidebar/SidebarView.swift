@@ -54,7 +54,7 @@ struct SidebarView: View {
         switch module {
         case .overview, .uninstaller, .diskMap:
             nil
-        case .developerJunk, .largeFiles:
+        case .developerJunk, .largeFiles, .duplicates:
             if let scan = model.lastScan(of: module) {
                 SidebarRow.Value(text: scan.bytes.fileSizeText, spoken: scan.bytes.fileSizeText)
             } else {

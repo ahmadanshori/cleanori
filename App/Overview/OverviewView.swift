@@ -40,8 +40,8 @@ struct OverviewView: View {
                         .textCase(.uppercase)
                         .tracking(0.6)
                         .foregroundStyle(.secondary)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 2), spacing: 12) {
-                        ForEach([Module.developerJunk, .largeFiles, .uninstaller, .diskMap]) { module in
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
+                        ForEach([Module.developerJunk, .largeFiles, .duplicates, .uninstaller, .diskMap]) { module in
                             ModuleCard(module: module)
                         }
                     }
@@ -133,7 +133,7 @@ private struct ModuleCard: View {
                     .lineLimit(1)
             }
         } else {
-            Text(model.isScanningAll && [.developerJunk, .largeFiles].contains(module) ? "Scanning…" : "Not scanned yet")
+            Text(model.isScanningAll && [.developerJunk, .largeFiles, .duplicates].contains(module) ? "Scanning…" : "Not scanned yet")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
         }

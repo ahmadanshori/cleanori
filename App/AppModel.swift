@@ -29,6 +29,7 @@ final class AppModel {
 
     let junk: DeveloperJunkModel
     let largeFiles: LargeFilesModel
+    let duplicates: DuplicatesModel
     let uninstaller: UninstallerModel
     let diskMap: DiskMapModel
 
@@ -36,6 +37,7 @@ final class AppModel {
         self.settings = settings
         junk = DeveloperJunkModel(settings: settings)
         largeFiles = LargeFilesModel(settings: settings)
+        duplicates = DuplicatesModel(settings: settings)
         uninstaller = UninstallerModel(settings: settings)
         diskMap = DiskMapModel(settings: settings)
         refreshFullDiskAccess()
@@ -66,14 +68,15 @@ final class AppModel {
         }
     }
 
-    /// Runs Developer Junk and Large Files together. Does nothing while a Scan All is already running.
+    /// Runs Developer Junk, Large Files and Duplicates together. Does nothing while a Scan All is already running.
     func scanAll() async {
         guard !isScanningAll else { return }
         isScanningAll = true
         defer { isScanningAll = false }
         async let junkScan: Void = junk.scan()
         async let largeFilesScan: Void = largeFiles.scan()
-        _ = await (junkScan, largeFilesScan)
+        async let duplicatesScan: Void = duplicates.scan()
+        _ = await (junkScan, largeFilesScan, duplicatesScan)
         refreshCapacity()
     }
 
@@ -94,6 +97,12 @@ final class AppModel {
             return ScanSummary(
                 bytes: cleanable.reduce(0) { $0 + $1.bytes },
                 detail: cleanable.count == 1 ? "1 file" : "\(cleanable.count) files"
+            )
+        case .duplicates:
+            guard let groups = duplicates.groups else { return nil }
+            return ScanSummary(
+                bytes: groups.reduce(0) { $0 + $1.reclaimableBytes },
+                detail: groups.count == 1 ? "1 file with copies" : "\(groups.count) files with copies"
             )
         case .uninstaller:
             guard let entries = uninstaller.entries else { return nil }
