@@ -67,7 +67,7 @@ func nothingMovesWhenTheStayingCopyIsNotIntact(what: String) async throws {
     }
     let report = try await f.remove(["Downloads/b"], of: group)
     #expect(f.trashed.isEmpty)
-    #expect(report.skipped == [f.item("Downloads/b"): "The copy that stays has changed or is gone"])
+    #expect(report.skipped == [f.item("Downloads/b"): "The copy that stays has changed, is gone or is only in iCloud"])
 }
 
 @Test func nothingMovesWhenTheFolderOfTheStayingCopyBecameALink() async throws {
@@ -98,7 +98,7 @@ private struct MeddlingTrasher: Trasher {
     let ids: Set = [f.url("Downloads/b").path, f.url("Desktop/c").path]
     let report = try await cleaner.removeDuplicates([DuplicateRemoval(group: group, ids: ids)])
     #expect(trasher.trasher.trashed.map(\.lastPathComponent) == ["b"])
-    #expect(report.skipped == [f.item("Desktop/c"): "The copy that stays has changed or is gone"])
+    #expect(report.skipped == [f.item("Desktop/c"): "The copy that stays has changed, is gone or is only in iCloud"])
     #expect(report.trashedBytes == 1 << 20)
 }
 
@@ -149,7 +149,7 @@ private struct MeddlingTrasher: Trasher {
     }
     let report = try await FileContent.$whileReading.withValue(rewrite) { try await f.remove(["Downloads/b"], of: group) }
     #expect(f.trashed.isEmpty)
-    #expect(report.skipped == [f.item("Downloads/b"): "The copy that stays has changed or is gone"])
+    #expect(report.skipped == [f.item("Downloads/b"): "The copy that stays has changed, is gone or is only in iCloud"])
 }
 
 @Test func cancellingLeavesTheRestWhereItIs() async throws {

@@ -159,7 +159,9 @@ home is refused as outside your home folder.
 - [ ] **Owner:** remove an app you have really used, with the screen unlocked. Note whether macOS asks about App Management,
   and about data of other apps for `Group Containers`.
 - [ ] **Owner:** refuse the App Management question once: the report says the app was not removed and its leftovers stay.
-- [ ] **Owner:** VoiceOver reads the rows, Reveal, Remove and the checkboxes in the sheet.
+- [x] What VoiceOver is given (read from the real window): every control has a name, the search field too, each leftover's
+  checkbox says its path and size, and pressing it through accessibility ticks and unticks it.
+- [ ] **Owner:** listen to it once with VoiceOver on (⌘F5): the rows, Reveal, Remove and the checkboxes in the sheet.
 
 ## 5. Duplicates
 
@@ -176,10 +178,14 @@ home is refused as outside your home folder.
 - [x] The real home on this Mac, read only: 0.2 s, one pair (247 MB), the same as an independent script finds. (`~/Projects`
   is an Obsidian vault there, so a vault must not count as a project.)
 - [x] Overview with five cards and the empty list, light and dark.
-- [ ] **Owner:** scan your Mac in the app and look through the list. If Desktop and Documents are in iCloud, check that
-  files with a cloud icon still have it afterwards.
+- [ ] **Owner:** scan your Mac in the app and look through the list.
 - [ ] **Owner:** move one real duplicate to the Trash, open the copy that stayed, and put the other back.
-- [ ] **Owner:** VoiceOver reads the file names, the copies with their checkboxes, and the buttons at the bottom.
+- [x] Files that are only in iCloud (four 3 MB test files in iCloud Drive, two of them sent to the cloud): the scan lists
+  the two local ones and downloads nothing; when the copy that stays is sent away after the scan, the other one is left
+  alone. An ordinary read of the same file does download it. The test files are deleted.
+- [x] What VoiceOver is given (read from the real window): each checkbox says path, "oldest", "shares space", date and size,
+  can be pressed and has Reveal in Finder as an action; the last copy cannot be pressed.
+- [ ] **Owner:** listen to it once with VoiceOver on (⌘F5).
 
 ## 6. Settings and permissions
 

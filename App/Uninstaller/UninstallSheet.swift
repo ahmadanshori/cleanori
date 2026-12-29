@@ -105,29 +105,36 @@ struct UninstallSheet: View {
     }
 
     private func row(_ item: ScanItem) -> some View {
-        HStack(spacing: 8) {
-            TriStateCheckbox(
-                state: ticked.contains(item.id) ? .on : .off, label: item.displayName, tint: Theme.uninstallerAccent
-            ) {
+        // Everything the row shows, for VoiceOver to read with the checkbox.
+        let spokenLabel = ["~/\(item.displayName)", item.lock?.label, sizeText(of: item)].compactMap(\.self).joined(separator: ", ")
+        return HStack(spacing: 8) {
+            TriStateCheckbox(state: ticked.contains(item.id) ? .on : .off, label: spokenLabel, tint: Theme.uninstallerAccent) {
                 if ticked.remove(item.id) == nil { ticked.insert(item.id) }
             }
             .disabled(item.lock != nil)
-            Text("~/\(item.displayName)")
-                .font(.system(size: 12))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .opacity(item.lock == nil ? 1 : 0.45)
-            Spacer(minLength: 8)
-            if let lock = item.lock { MethodTag(lock: lock) }
-            size(of: item)
+            HStack(spacing: 8) {
+                Text("~/\(item.displayName)")
+                    .font(.system(size: 12))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .opacity(item.lock == nil ? 1 : 0.45)
+                Spacer(minLength: 8)
+                if let lock = item.lock { MethodTag(lock: lock) }
+                size(of: item)
+            }
+            .accessibilityHidden(true)
         }
         .padding(.horizontal, 10)
         .frame(height: 26)
         .help(item.url.path)
     }
 
+    private func sizeText(of item: ScanItem) -> String {
+        item.size.bytes.sizeText(approximate: item.size.isApproximate)
+    }
+
     private func size(of item: ScanItem) -> some View {
-        Text(item.size.bytes.sizeText(approximate: item.size.isApproximate))
+        Text(sizeText(of: item))
             .font(.system(size: 12, weight: .semibold))
             .monospacedDigit()
             .lineLimit(1)

@@ -196,7 +196,7 @@ public actor Cleaner {
                     if Task.isCancelled { return "Cancelled" }
                     guard let file else { return "Changed since the scan" }
                     guard let staying, !file.isSameFile(as: staying.identity), isStill(staying.identity, at: staying.path)
-                    else { return "The copy that stays has changed or is gone" }
+                    else { return "The copy that stays has changed, is gone or is only in iCloud" }
                     // An app may have saved a new file in the place of the one that was read.
                     return isStill(file, at: copy.url.path) ? nil : "Changed since the scan"
                 }

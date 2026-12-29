@@ -102,6 +102,7 @@ private struct ResultsPage: View {
             TextField("Search apps", text: $model.search)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
+                .accessibilityLabel("Search apps")
             if !model.search.isEmpty {
                 Button { model.search = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
