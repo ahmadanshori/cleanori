@@ -8,6 +8,10 @@ public enum Catalog {
         rules.first { $0.id == id }
     }
 
+    /// The groups with a rule that ticks by project activity (`DefaultSelection.ifInactive`). There the user has to look
+    /// at each folder, so Developer Junk shows these groups open.
+    public static let groupsTickedByActivity = Set(rules.filter { $0.defaultSelection == .ifInactive }.map(\.group))
+
     /// Folders that Developer Junk manages. The Large Files and Disk Map screens lock items inside them
     /// (`LockReason.managedByDeveloperJunk`) so one folder is never offered for cleaning in two places.
     public static func managedRoots(home: URL) -> [URL] {

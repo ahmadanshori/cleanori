@@ -148,9 +148,9 @@ final class DeveloperJunkModel {
             simulatorsSkippedReason = await simulatorsProblem
 
             environment = env
-            if result == nil, found.groups.contains(where: { $0.id == .nodeModules }) {
-                // The one group where the user has to decide folder by folder.
-                expanded.insert(.nodeModules)
+            if result == nil {
+                // The groups where the user has to decide folder by folder, and has to see what is ticked.
+                expanded.formUnion(found.groups.map(\.id).filter(Catalog.groupsTickedByActivity.contains))
             }
             selection = JunkSelection(result: found, userChoices: userChoices)
             result = found

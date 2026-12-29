@@ -626,19 +626,22 @@ func itemLockThatAppearsAfterTheScanSkipsTheItem(method: CleanMethod) async thro
     let notAFile = handMade("largeFiles", try #require(URL(string: "https://example.com/a.dmg")), method: .trash)
     // `lstat` would stop reading at the NUL and look at `Downloads/a.dmg`.
     let nulURL = try #require(URL(string: s.url("Downloads/a.dmg", directory: false).absoluteString + "%00/x"))
-    #expect(nulURL.path.contains("\0"))
+    // `path` gives the NUL itself on some versions of macOS and a literal `%00` on others (27.3).
+    #expect(nulURL.absoluteString.contains("%00"))
+    // A real file can have `%00` in its name; it is not a NUL.
+    let percent = handMade("largeFiles", try s.home.file("Downloads/b%00.dmg", bytes: 16), method: .trash)
     let withNUL = handMade("largeFiles", nulURL, method: .trash)
     let trasher = FakeTrasher()
 
-    let report = try await Cleaner(env: s.env(trasher: trasher), log: s.log).clean([dotDot, plainDotDot, notAFile, withNUL])
+    let report = try await Cleaner(env: s.env(trasher: trasher), log: s.log).clean([dotDot, plainDotDot, notAFile, withNUL, percent])
 
-    #expect(report == CleanReport(skipped: [
+    #expect(report == CleanReport(trashedBytes: percent.size.bytes, skipped: [
         dotDot.id: "Outside home folder",
         plainDotDot.id: "Outside home folder",
         notAFile.id: "Outside home folder",
         withNUL.id: "Invalid path",
     ]))
-    #expect(trasher.trashed.isEmpty)
+    #expect(trasher.trashed == [percent.url])
 }
 
 // MARK: - Large Files and unusual names

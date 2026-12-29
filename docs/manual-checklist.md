@@ -59,6 +59,11 @@ home is refused as outside your home folder.
 - [x] Rust target, Flutter builds, Swift .build, Browser & Electron caches, App caches and AI models are listed, and
   Cargo and Go under Package caches. A Rust project worked on yesterday is marked "active" and not ticked, one from 200
   days ago is ticked, and the browser, app and AI groups start unticked. (The screen drawn to an image, not clicked.)
+- [x] The groups ticked by project activity (node_modules, Rust target, Flutter builds, Swift .build) start open.
+- [x] A scan and a clean with the default ticks, started from the app's own model on a second scratch home (what the Clean
+  button calls after the confirm sheet): six items deleted, none skipped or failed; the active Rust project and the source
+  in a Dart package's `build` folder were left alone.
+- [ ] **Owner:** click Clean and confirm in the real window, on a scratch home first.
 - [x] Cleaning all of those on the scratch home, run through `Cleaner` rather than the Clean button: sources, `Cargo.toml`,
   the Hugging Face `token`, VS Code's `User` folder, `GeoServices` and a `target` outside a Cargo project were left alone;
   the read-only Go modules were deleted; app caches and models went to `<scratch>/.Trash`; the log has 16 lines.

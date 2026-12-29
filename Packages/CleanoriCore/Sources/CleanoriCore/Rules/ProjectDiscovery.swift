@@ -33,6 +33,7 @@ struct Project: Sendable {
 ///   belong to a tool, not to a project (npm itself and the global packages in `.nvm/versions/node/*/lib`, editor
 ///   extensions, Yarn PnP's `.yarn/unplugged`), and some are caches other rules already offer. Every other hidden
 ///   folder is walked, so projects in `.worktrees` are found.
+/// - Neither is Go's module cache (`pkg/mod`, when `~/go` is a project folder). `cache.go` offers it as a whole.
 /// - Neither is a folder named `Library`, at any depth below a project root. macOS uses that name for the support
 ///   folders of a home and of every app container (`~/Library`, `Containers/<id>/Data/Library`, a copied-over
 ///   old home), which hold app data and caches, never one's own projects; Unity's `Library` is a cache too. At
@@ -156,6 +157,12 @@ enum ProjectDiscovery {
         return true
     }
 
+    /// Whether `folder` is Go's module cache: a `pkg/mod` with the `cache/download` that Go keeps in it.
+    private static func isGoModuleCache(_ folder: URL) -> Bool {
+        folder.lastPathComponent == "mod" && folder.deletingLastPathComponent().lastPathComponent == "pkg"
+            && containsRealFolder("cache/download", in: folder)
+    }
+
     // MARK: - Walking
 
     private static let nodeModulesName = "node_modules"
@@ -248,7 +255,8 @@ enum ProjectDiscovery {
                     onNodeModules(location)
                     enumerator.skipDescendants()
                 } else if skippedFolders.contains(name) || values.isPackage == true
-                            || (name == cargoTargetName && hasCargoTarget(url.deletingLastPathComponent())) {
+                            || (name == cargoTargetName && hasCargoTarget(url.deletingLastPathComponent()))
+                            || isGoModuleCache(url) {
                     enumerator.skipDescendants()
                 } else {
                     onFolder(location)

@@ -363,6 +363,10 @@ private func names(_ items: [DiscoveredItem]) -> [String] {
     }
 }
 
+@Test func groupsTickedByProjectActivity() {
+    #expect(Catalog.groupsTickedByActivity == [.nodeModules, .rustTargets, .flutterBuilds, .swiftBuilds])
+}
+
 @Test func managedRootsAreTheDeveloperJunkFolders() throws {
     let home = try TempHome(); defer { home.cleanup() }
     let roots = Catalog.managedRoots(home: home.url).map(\.path)

@@ -695,6 +695,19 @@ func buildThatFlutterMadeIsListed(mark: String) async throws {
     #expect(names(try await discover("node.modules", in: home)) == ["other/target/x"])
 }
 
+@Test func goModuleCacheIsNotSearched() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    // `~/go` as a project folder: `src` holds projects, `pkg/mod` is the cache that `cache.go` offers as a whole.
+    try home.file("go/pkg/mod/cache/download/x", bytes: 16)
+    try home.file("go/pkg/mod/a@v1/web/node_modules/b/index.js", bytes: 16)
+    try home.file("go/src/site/node_modules/b/index.js", bytes: 16)
+    // A source folder that only happens to be called `pkg/mod`.
+    try home.file("go/src/tool/pkg/mod/node_modules/b/index.js", bytes: 16)
+    var env = CoreEnvironment.test(home: home)
+    env.projectRoots = [home.url.appending(path: "go", directoryHint: .isDirectory)]
+    #expect(names(try await discover("node.modules", using: env)) == ["src/site", "src/tool/pkg/mod"])
+}
+
 @Test func recentRustProjectIsNotTicked() async throws {
     let home = try TempHome(); defer { home.cleanup() }
     let now = wholeSecondNow()

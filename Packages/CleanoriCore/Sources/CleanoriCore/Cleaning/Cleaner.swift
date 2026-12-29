@@ -151,7 +151,8 @@ public actor Cleaner {
 
         // 1. A plain path.
         guard url.isFileURL, !path.split(separator: "/").contains("..") else { return .skip("Outside home folder") }
-        guard !path.contains("\0") else { return .skip("Invalid path") }
+        // Asked of the encoded path: `path` gives a NUL as it is or as a literal `%00`, depending on the macOS version.
+        guard !url.path(percentEncoded: true).contains("%00") else { return .skip("Invalid path") }
 
         // 2. Still there.
         if let reason = Self.missingReason(at: path) { return .skip(reason) }
