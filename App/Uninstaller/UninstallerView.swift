@@ -13,7 +13,7 @@ struct UninstallerView: View {
     var body: some View {
         content
             .sheet(item: $confirming) { entry in
-                UninstallSheet(entry: entry, onCancel: { confirming = nil }, onConfirm: { leftovers in
+                UninstallSheet(entry: entry, needingAccess: model.leftoversNeedingFullDiskAccess(of: entry), onCancel: { confirming = nil }, onConfirm: { leftovers in
                     confirming = nil
                     Task {
                         await model.remove(entry, leftovers: leftovers)

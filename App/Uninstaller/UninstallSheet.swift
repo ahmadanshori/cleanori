@@ -5,14 +5,20 @@ import SwiftUI
 /// certainly the app's starts ticked. Cancel is the default button, as in `ConfirmCleanSheet`.
 struct UninstallSheet: View {
     let entry: AppEntry
+    /// The IDs of the leftovers that may stay unless Cleanori gets Full Disk Access.
+    let needingAccess: Set<String>
     let onCancel: () -> Void
     /// Called with the ticked leftovers.
     let onConfirm: ([ScanItem]) -> Void
 
     @State private var ticked: Set<String>
 
-    init(entry: AppEntry, onCancel: @escaping () -> Void, onConfirm: @escaping ([ScanItem]) -> Void) {
+    init(
+        entry: AppEntry, needingAccess: Set<String> = [],
+        onCancel: @escaping () -> Void, onConfirm: @escaping ([ScanItem]) -> Void
+    ) {
         self.entry = entry
+        self.needingAccess = needingAccess
         self.onCancel = onCancel
         self.onConfirm = onConfirm
         _ticked = State(initialValue: Set(entry.leftovers.filter(\.isSelectedByDefault).map(\.id)))
@@ -51,6 +57,19 @@ struct UninstallSheet: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+            }
+
+            if !needingAccess.isDisjoint(with: ticked) {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "lock.shield.fill")
+                        .foregroundStyle(.orange)
+                        .accessibilityHidden(true)
+                    Text("What is in Containers and Group Containers may stay: macOS protects it from apps without Full Disk Access. Turn that on first, then quit and reopen Cleanori.")
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Open Settings") { NSWorkspace.shared.open(FullDiskAccess.settingsURL) }
+                        .controlSize(.small)
+                }
+                .font(.system(size: 11.5))
             }
 
             Text("Everything goes to the Trash. You can put it back until you empty it.\nLog: ~/Library/Logs/Cleanori")

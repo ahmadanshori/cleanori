@@ -31,7 +31,8 @@ If you would rather not do that, build it yourself (see below).
 ### Full Disk Access
 
 Give Cleanori Full Disk Access in **System Settings → Privacy & Security → Full Disk Access**, then quit and reopen it.
-Without it, macOS asks for each protected folder and some sizes are only estimates (marked `≈`).
+Without it, macOS asks for each protected folder and some sizes are only estimates (marked `≈`), and the Uninstaller
+cannot move what sandboxed apps keep in `~/Library/Containers` and `Group Containers`; its confirmation says so.
 
 ## What it deletes
 

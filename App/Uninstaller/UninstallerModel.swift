@@ -150,6 +150,12 @@ final class UninstallerModel {
         return fresh.item.lock == nil ? fresh : nil
     }
 
+    /// The leftovers macOS may not let Cleanori move, by ID, because it lacks Full Disk Access. Empty when it has it.
+    func leftoversNeedingFullDiskAccess(of entry: AppEntry) -> Set<String> {
+        guard let home = environment?.home, !FullDiskAccess.isGranted(home: home) else { return [] }
+        return Set(entry.leftovers.filter { FullDiskAccess.isNeeded(toMove: $0.url, home: home) }.map(\.id))
+    }
+
     /// Moves the app of `entry` and `leftovers`, the ones that were ticked in the sheet, to the Trash. What the sheet
     /// showed is what is passed on; `Cleaner` checks each item again and leaves the leftovers alone if the app stays.
     func remove(_ entry: AppEntry, leftovers: [ScanItem]) async {
@@ -186,6 +192,8 @@ final class UninstallerModel {
             "\(appFailure) If macOS did not allow it, look under Privacy & Security › App Management in System Settings."
         } else if let appSkip {
             "\(appSkip). Its leftovers were left alone."
+        } else if !leftoversNeedingFullDiskAccess(of: entry).isDisjoint(with: report.failed.keys) {
+            "macOS protects what stayed from apps without Full Disk Access. You can still delete it in Finder."
         } else {
             nil
         }

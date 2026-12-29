@@ -63,7 +63,8 @@ home is refused as outside your home folder.
 - [x] A scan and a clean with the default ticks, started from the app's own model on a second scratch home (what the Clean
   button calls after the confirm sheet): six items deleted, none skipped or failed; the active Rust project and the source
   in a Dart package's `build` folder were left alone.
-- [ ] **Owner:** click Clean and confirm in the real window, on a scratch home first.
+- [x] Clean, Cancel, then Clean and confirm in the real window, on a scratch home on a second Mac: only the three ticked
+  items were deleted; sources, the active project, the Cargo credentials and the Hugging Face token stayed.
 - [x] Cleaning all of those on the scratch home, run through `Cleaner` rather than the Clean button: sources, `Cargo.toml`,
   the Hugging Face `token`, VS Code's `User` folder, `GeoServices` and a `target` outside a Cargo project were left alone;
   the read-only Go modules were deleted; app caches and models went to `<scratch>/.Trash`; the log has 16 lines.
@@ -148,9 +149,15 @@ home is refused as outside your home folder.
 - [x] (code) An app that was opened after the scan, or one of whose helpers runs, is left alone with its leftovers.
 - [x] On the real Mac, names only and nothing removed: the leftovers of 24 apps were compared with `~/Library`. No entry of
   another installed app is listed.
-- [ ] **Owner:** scan the real Mac in the app, and check that the sizes look right and how long it takes.
-- [ ] **Owner:** remove an app you do not need, in the real window. Note whether macOS asks about App Management and
-  whether the app ends up in the Trash. Put it back and start it.
+- [x] On a second Mac (macOS 27.3, real home, Debug build, clicks sent to Cleanori's own window from inside its process
+  while the screen was locked): six apps listed in 2 s, the app sizes match `du`, and the running one is locked.
+- [x] Same Mac, real window: Remove, Cancel changes nothing. Remove, Move to Trash moved a sandboxed sample app and its ticked
+  leftovers to the real Trash. A copy of AppCleaner (another developer's signature, never opened there) went to the Trash
+  without an App Management question. Both were put back: AppCleaner's signature is intact, the sample starts.
+- [x] Without Full Disk Access macOS keeps the app's folders in `Containers` and `Group Containers`. The sheet says so while
+  one of them is ticked, and the report says so afterwards. With Full Disk Access all of it moves and the hint is gone.
+- [ ] **Owner:** remove an app you have really used, with the screen unlocked. Note whether macOS asks about App Management,
+  and about data of other apps for `Group Containers`.
 - [ ] **Owner:** refuse the App Management question once: the report says the app was not removed and its leftovers stay.
 - [ ] **Owner:** VoiceOver reads the rows, Reveal, Remove and the checkboxes in the sheet.
 

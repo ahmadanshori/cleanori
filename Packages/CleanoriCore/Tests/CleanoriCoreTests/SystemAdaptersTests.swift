@@ -420,6 +420,18 @@ func listDevicesHandlesLargeOutputOnBothPipes() async throws {
     #expect(FullDiskAccess.isGranted(home: home.url))
 }
 
+@Test func onlyAppContainersNeedFullDiskAccessToBeMoved() {
+    let home = URL(filePath: "/Users/someone", directoryHint: .isDirectory)
+    func isNeeded(_ path: String) -> Bool { FullDiskAccess.isNeeded(toMove: URL(filePath: path), home: home) }
+    #expect(isNeeded("/Users/someone/Library/Containers/com.sample.Editor"))
+    #expect(isNeeded("/Users/someone/Library/Group Containers/ABCDE12345.com.sample.Editor"))
+    #expect(!isNeeded("/Users/someone/Library/Containers"))
+    #expect(!isNeeded("/Users/someone/Library/Group Containers"))
+    #expect(!isNeeded("/Users/someone/Library/ContainersOld/com.sample.Editor"))
+    #expect(!isNeeded("/Users/someone/Library/Application Scripts/com.sample.Editor"))
+    #expect(!isNeeded("/Users/other/Library/Containers/com.sample.Editor"))
+}
+
 @Test func fullDiskAccessOpensThePrivacyPane() {
     #expect(FullDiskAccess.settingsURL.absoluteString
         == "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")

@@ -22,6 +22,18 @@ public enum FullDiskAccess {
         return !isPermissionError(errno)
     }
 
+    /// Whether macOS guards `url` against an app without Full Disk Access that wants to move it: anything inside
+    /// `Library/Containers` and `Library/Group Containers`, where sandboxed apps keep their data. Seen on macOS 27.3: the
+    /// first is always refused, the second falls under App Data, which macOS may ask about instead. The other leftovers
+    /// of the same app could be moved.
+    public static func isNeeded(toMove url: URL, home: URL) -> Bool {
+        let path = url.standardizedFileURL.pathComponents
+        return ["Library/Containers", "Library/Group Containers"].contains { folder in
+            let guarded = home.appending(path: folder, directoryHint: .isDirectory).standardizedFileURL.pathComponents
+            return path.count > guarded.count && path.starts(with: guarded)
+        }
+    }
+
     private static func isPermissionError(_ code: Int32) -> Bool {
         code == EPERM || code == EACCES
     }
