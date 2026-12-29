@@ -177,7 +177,7 @@ public struct JunkScanner: Sendable {
 /// Each sizing call counts entries from 0, and several rules are sized at once, so passing their reports on as
 /// they are would make the number jump back and forth. The total is only ever increased, and it is passed on while the
 /// lock is held so that reports reach the caller in order.
-private final class ProgressTotal: Sendable {
+final class ProgressTotal: Sendable {
     private let total = Mutex(0)
     private let forward: @Sendable (ScanProgress) -> Void
 
