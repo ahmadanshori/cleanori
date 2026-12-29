@@ -131,7 +131,25 @@ home is refused as outside your home folder.
 - [ ] **Owner:** click through on the real home: drill, back, breadcrumb, Reveal in Finder (right-click), Choose folder…
   (the folder panel needs a person).
 
-## 4. Settings and permissions
+## 4. Uninstaller
+
+- [x] The list shows icon, version, bundle ID, number and size of leftovers, and the total, largest first. A running app,
+  one in a folder of its own and Cleanori itself show the reason instead of Remove. (Scratch home, drawn to an image, dark
+  at 980 pt and light at 860 pt.)
+- [x] The sheet starts with only the entries that carry the bundle ID ticked; name matches, the vendor's folder and group
+  containers start unticked.
+- [x] Removing the sample app from the app's own model moved it and the three ticked leftovers to `<scratch>/.Trash`; the
+  three unticked ones, other apps and Documents were left alone; the log has four `trash` lines.
+- [x] (code) When the app cannot be moved, or was opened after the scan, none of its leftovers are touched.
+- [x] On the real Mac, names only and nothing removed: the leftovers of 24 apps were compared with `~/Library`. No entry of
+  another installed app is listed.
+- [ ] **Owner:** scan the real Mac in the app, and check that the sizes look right and how long it takes.
+- [ ] **Owner:** remove an app you do not need, in the real window. Note whether macOS asks about App Management and
+  whether the app ends up in the Trash. Put it back and start it.
+- [ ] **Owner:** refuse the App Management question once: the report says the app was not removed and its leftovers stay.
+- [ ] **Owner:** VoiceOver reads the rows, Reveal, Remove and the checkboxes in the sheet.
+
+## 5. Settings and permissions
 
 - [x] Settings opens with ⌘, as "Cleanori Settings": Inactive project threshold, Project folders with Add… and Remove,
   Large Files minimum size (100 MB, 500 MB, 1 GB, 5 GB).
@@ -165,7 +183,7 @@ home is refused as outside your home folder.
 - [ ] **Owner:** on your Mac the banner matches reality. After granting Full Disk Access to Cleanori (see above) and
   restarting the app, the banner is gone and fewer sizes are marked `≈`.
 
-## 5. Window and appearance
+## 6. Window and appearance
 
 - [x] Dark mode: Overview, Developer Junk, Large Files, the sheets, the report banners, Settings and the Full Disk
   Access banner looked right in screenshots. Disk Map in dark mode was checked in an earlier round of screenshots.
