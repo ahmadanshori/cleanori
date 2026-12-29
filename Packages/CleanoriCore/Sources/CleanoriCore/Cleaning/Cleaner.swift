@@ -155,6 +155,62 @@ public actor Cleaner {
         return report
     }
 
+    /// Moves the ticked copies of each group to the Trash, and always leaves one copy.
+    ///
+    /// The scan is not trusted. Of the copies that are not ticked, the first that still has the group's content is the one
+    /// that stays; without one, nothing of the group is touched. A ticked copy must still have that content as well, and
+    /// be another file than the one that stays. That one is looked at once more right before each move.
+    ///
+    /// `trashedBytes` counts what emptying the Trash frees: copies that share their space with one that stays count for
+    /// nothing. Throws like `clean`, without touching anything.
+    public func removeDuplicates(
+        _ removals: [DuplicateRemoval], onEvent: @Sendable (CleanEvent) -> Void = { _ in }
+    ) throws -> CleanReport {
+        try start()
+        defer { isRunning = false }
+
+        var report = CleanReport()
+        for removal in removals {
+            let group = removal.group
+            let others = group.copies.filter { !removal.ids.contains($0.id) }
+            let staying = others.lazy.compactMap { copy in
+                self.intactFile(at: copy, of: group).map { (path: copy.url.path, identity: $0) }
+            }.first
+
+            let trashedBefore = report.trashedBytes
+            var moved = Set<String>()
+            for copy in group.copies where removal.ids.contains(copy.id) {
+                let item = ScanItem(
+                    ruleID: DuplicateRule.id, url: copy.url, displayName: copy.url.lastPathComponent,
+                    size: SizeResult(bytes: copy.bytes, fileCount: 1), method: .trash
+                )
+                onEvent(.started(item))
+                let outcome = trash(item, ofRule: DuplicateRule.id) {
+                    if others.isEmpty { return "One copy has to stay" }
+                    let verdict = safetyGuard.check(copy.url, method: .trash, isCatalogItem: false)
+                    if case .denied(let reason) = verdict { return reason }
+                    guard let file = intactFile(at: copy, of: group) else { return "Changed since the scan" }
+                    guard let staying, !file.isSameFile(as: staying.identity),
+                          linkedAncestorReason(for: staying.path) == nil,
+                          FileContent.identity(atPath: staying.path) == staying.identity
+                    else { return "The copy that stays has changed or is gone" }
+                    return nil
+                }
+                if case .done = outcome { moved.insert(copy.id) }
+                record(outcome, of: item, in: &report, onEvent: onEvent)
+            }
+            report.trashedBytes = trashedBefore + group.freedBytes(removing: moved)
+        }
+        return report
+    }
+
+    /// The file at `copy` when it still has the content of `group`; read from the disk now.
+    private func intactFile(at copy: DuplicateCopy, of group: DuplicateGroup) -> FileContent.Identity? {
+        guard linkedAncestorReason(for: copy.url.path) == nil,
+              let (hex, identity) = try? FileContent.digest(atPath: copy.url.path), hex == group.id else { return nil }
+        return identity
+    }
+
     /// Claims the cleaner, or throws. Nothing is cleaned unless what is done can be written down.
     private func start() throws {
         guard !isRunning else { throw CleanerError.alreadyRunning }
@@ -266,8 +322,8 @@ public actor Cleaner {
         }
     }
 
-    /// One item of an uninstall: the app or a leftover, whichever `ruleID` says it has to be. `refusal` is the last check,
-    /// with nothing between it and the move.
+    /// One item of an uninstall (the app or a leftover) or one duplicate, whichever `ruleID` says it has to be. `refusal`
+    /// is the last check, with nothing between it and the move.
     private func trash(_ item: ScanItem, ofRule ruleID: String, refusal: () -> String?) -> Outcome {
         if let reason = Self.unusableReason(for: item.url) { return .skip(reason) }
         guard item.ruleID == ruleID, item.method == .trash else { return .skip("Unknown rule") }
