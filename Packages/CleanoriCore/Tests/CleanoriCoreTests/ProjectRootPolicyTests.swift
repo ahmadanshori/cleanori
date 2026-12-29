@@ -103,3 +103,30 @@ private func folder(_ rel: String, in home: TempHome) -> URL {
     #expect(problems.allSatisfy { !$0.message.isEmpty })
     #expect(Set(problems.map(\.message)).count == problems.count)
 }
+
+// MARK: - Default folders
+
+@Test func defaultProjectFoldersAreTheUsualOnesThatExist() throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    func names() -> [String] { ProjectRootPolicy.defaults(home: home.url).map { String($0.path.dropFirst(home.url.path.count + 1)) } }
+    // Nothing there yet: the folder Xcode and macOS suggest, as before.
+    #expect(names() == ["Developer"])
+    try home.dir("Documents/site")
+    try home.dir("Music")
+    #expect(names() == ["Developer"])
+    // Spelled the way they are on disk.
+    try home.dir("projects/app")
+    try home.dir("Code")
+    #expect(names() == ["projects", "Code"])
+    try home.dir("Developer")
+    #expect(names() == ["Developer", "projects", "Code"])
+    #expect(ProjectRootPolicy.allowed(ProjectRootPolicy.defaults(home: home.url), home: home.url).count == 3)
+}
+
+@Test func linksAndFilesAreNoDefaultProjectFolders() throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    let elsewhere = try home.dir("Library/elsewhere")
+    try home.symlink("Projects", to: elsewhere)
+    try home.text("Code", "a file")
+    #expect(ProjectRootPolicy.defaults(home: home.url).map(\.lastPathComponent) == ["Developer"])
+}

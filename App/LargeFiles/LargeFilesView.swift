@@ -243,6 +243,8 @@ private struct FilterMenu<Choices: View>: View {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 8, weight: .semibold))
                         .foregroundStyle(.secondary)
+                        // Otherwise VoiceOver finds two menus with the same name.
+                        .accessibilityHidden(true)
                 }
                 .padding(.horizontal, 7)
                 .padding(.vertical, 1.5)

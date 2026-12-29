@@ -64,7 +64,7 @@ final class AppSettings {
         static let largeFilesMinBytes = "largeFilesMinBytes"
     }
 
-    /// `home` only decides where the default project folder (`~/Developer`) is.
+    /// `home` only decides which project folders are used while none were chosen (`ProjectRootPolicy.defaults`).
     init(
         defaults: UserDefaults = .standard,
         home: URL = FileManager.default.homeDirectoryForCurrentUser
@@ -79,7 +79,7 @@ final class AppSettings {
         // A saved empty list is a real choice (no project folders), so only a missing key means "use the default".
         // A saved folder that Settings would now refuse (the home folder, saved by an older build) is left out; when
         // that leaves nothing of a list that was not empty, the default is used, as if nothing had been saved.
-        let defaultRoots = [home.appending(path: "Developer", directoryHint: .isDirectory)]
+        let defaultRoots = ProjectRootPolicy.defaults(home: home)
         if let saved = defaults.stringArray(forKey: Key.projectRoots)?.map({ URL(fileURLWithPath: $0, isDirectory: true) }) {
             let allowed = ProjectRootPolicy.allowed(saved, home: home)
             projectRoots = saved.isEmpty || !allowed.isEmpty ? allowed : defaultRoots

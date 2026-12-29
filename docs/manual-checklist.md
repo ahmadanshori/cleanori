@@ -24,7 +24,7 @@ The installed app is `~/Applications/Cleanori.app` (Release build, ad-hoc signed
   - A prompt about Apple Music left over from an earlier test run may still be on the screen. Answer it or press Don't
     Allow.
 - [ ] **Owner:** check Settings › Project folders before the first scan. Developer Junk looks for `node_modules` and
-  project builds only in these folders (default `~/Developer`). Settings refuses your whole home folder, a folder that
+  project builds only in these folders (by default those of `~/Developer`, `~/Projects`, `~/Code` and the like that exist). Settings refuses your whole home folder, a folder that
   contains it, `~/Library` and anything in it, and folders outside your home folder, and a saved list from an older
   build is cleaned of such folders when the app starts. Add the folders that really hold your projects.
 
@@ -42,6 +42,17 @@ In that mode the log goes to `<scratch-home>/Library/Logs/Cleanori/`, "Move to T
 Developer Junk searches `<scratch-home>/Developer` only. The Settings values are still your real ones (`defaults` for
 `dev.ori.Cleanori`), so Settings › Add… still checks folders against your real home folder: a folder of the scratch
 home is refused as outside your home folder.
+
+## 0. All screens on a second Mac, 2026-12-29
+
+macOS 27.3, real home and real Trash, Debug build driven from inside its process. Removed: only files made for the test.
+
+- [x] Developer Junk: 11.09 GB in under a second; `node_modules`, npm and the AI models match `du`; an Electron app's cache is
+  locked while it runs. An old Rust `target` and `node_modules` were deleted and their sources stayed.
+- [x] Large Files, Duplicates: the same large files as `find`; a 120 MB file and two of three copies went to the real Trash, with
+  the data Finder's Put Back needs.
+- [x] Disk Map: 25.6 GB, 205,904 items in 1.6 s; the three largest folders match `du`; into a folder, up, breadcrumb, Cancel.
+- [x] Settings: an empty project list and 500 MB are still there after a relaunch. Every screen in light mode.
 
 ## 1. Developer Junk
 
@@ -77,8 +88,8 @@ home is refused as outside your home folder.
   lost.
 - [x] A group shows a dash when only some of its children are ticked (node_modules by default, DerivedData after one
   child was unticked). Ticking the iOS DeviceSupport group put its 12 MB into "Selected". Unticking a child works.
-- [ ] Clicking a half-ticked group's checkbox ticks all of its children, and clicking a fully ticked group unticks them
-  all.
+- [x] Clicking a half-ticked group's checkbox ticks all of its children, and clicking a fully ticked group unticks them
+  all. (Second Mac, real home.)
 - [ ] Locked row: open Xcode, press Rescan. DerivedData and iOS DeviceSupport show "Xcode is running", cannot be ticked
   and are not in the totals. Close Xcode and rescan: they come back.
 - [x] Confirm sheet: "Clean 84.3 MB?" with "Deleted permanently (cannot be undone) 72.3 MB" and "Moved to Trash 12 MB",
@@ -116,7 +127,8 @@ home is refused as outside your home folder.
 - [x] A second file with the same name goes to the Trash as "Holiday-B 2.mov" and nothing is overwritten (scratch
   `.Trash` only; the real Trash does that itself).
 - [ ] "Not opened in" menu (30, 90, 180, 365 days) narrows the list after a rescan.
-- [ ] Reveal in Finder, from the button and from the right-click menu.
+- [x] Reveal in Finder from the button shows the ticked file.
+- [ ] Reveal in Finder from the right-click menu.
 - [ ] A file inside a Developer Junk folder (for example under `~/.npm`, or in a project's `android/app/build`,
   `ios/build`, `ios/Pods`, `.next` or `.expo`) shows "Managed in Developer Junk" and cannot be ticked.
 - [ ] **Owner:** the first real Move to Trash: the file lands in your real Trash and "Put Back" works.
@@ -156,8 +168,9 @@ home is refused as outside your home folder.
   without an App Management question. Both were put back: AppCleaner's signature is intact, the sample starts.
 - [x] Without Full Disk Access macOS keeps the app's folders in `Containers` and `Group Containers`. The sheet says so while
   one of them is ticked, and the report says so afterwards. With Full Disk Access all of it moves and the hint is gone.
-- [ ] **Owner:** remove an app you have really used, with the screen unlocked. Note whether macOS asks about App Management,
-  and about data of other apps for `Group Containers`.
+- [x] An app that had been opened (AppCleaner, macOS 27.3, Debug build with its own permissions, screen unlocked) went to the
+  Trash with its preferences, and macOS did not ask about App Management.
+- [ ] **Owner:** remove an app with a `Group Containers` folder without Full Disk Access, and note whether macOS asks.
 - [ ] **Owner:** refuse the App Management question once: the report says the app was not removed and its leftovers stay.
 - [x] What VoiceOver is given (read from the real window): every control has a name, the search field too, each leftover's
   checkbox says its path and size, and pressing it through accessibility ticks and unticks it.
@@ -212,7 +225,7 @@ home is refused as outside your home folder.
   in it, and a folder outside your home folder. Each refused folder gets a line under the list saying why, and the list
   does not change.
 - [x] (code) A saved project folder list that holds a folder Settings would refuse (from an older build) is cleaned
-  when the app starts; if nothing is left of it, `~/Developer` is used.
+  when the app starts; if nothing is left of it, the default folders are used.
 - [ ] **Owner:** change a setting in the installed Release app, quit it, start it again: the value is still there.
 - [x] Full Disk Access banner: shown on the Overview only when the Safari container cannot be listed (a scratch home with
   `Library/Containers/com.apple.Safari` set to `chmod 000`); not shown when that folder does not exist (every other

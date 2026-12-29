@@ -177,7 +177,8 @@ final class DeveloperJunkModel {
         } catch XcrunError.timedOut {
             return "simctl did not answer in time"
         } catch {
-            return "Xcode command line tools not found"
+            // Also when Xcode is there, but `xcode-select` points at the command line tools, which have no simctl.
+            return "Xcode is not installed or not selected"
         }
     }
 

@@ -60,6 +60,24 @@ public enum ProjectRootPolicy {
         return kept
     }
 
+    /// The folders to search while the user has not chosen any: the names people usually keep projects under, those that
+    /// exist, spelled as they are on disk. `~/Developer` when there is none.
+    public static func defaults(home: URL) -> [URL] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: home.path)) ?? []
+        let found = usualNames.compactMap { usual in
+            names.first { $0.caseInsensitiveCompare(usual) == .orderedSame }
+        }.map { home.appending(path: $0, directoryHint: .isDirectory) }.filter { folder in
+            // A real folder, not a file and not a link.
+            var info = stat()
+            return lstat(folder.path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
+        }
+        return found.isEmpty ? [home.appending(path: "Developer", directoryHint: .isDirectory)] : found
+    }
+
+    private static let usualNames = [
+        "Developer", "Projects", "Code", "Workspace", "Sites", "Repos", "Repositories", "GitHub", "dev", "src",
+    ]
+
     // MARK: - Paths
 
     private static func placement(of parts: [String], home: [String]) -> ProjectRootProblem? {
