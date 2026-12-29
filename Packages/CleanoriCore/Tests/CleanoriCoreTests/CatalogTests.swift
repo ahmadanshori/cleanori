@@ -302,7 +302,8 @@ private func names(_ items: [DiscoveredItem]) -> [String] {
 
 @Test func ruleGroupsAreInDisplayOrder() {
     #expect(RuleGroup.allCases.map(\.title) == [
-        "Xcode DerivedData", "node_modules", "Package caches", "Project builds", "Gradle caches",
+        "Xcode DerivedData", "node_modules", "Package caches", "Project builds",
+        "Rust target", "Flutter builds", "Swift .build", "Gradle caches",
         "Other tool caches", "iOS Simulators", "Old Android SDKs", "iOS DeviceSupport",
         "Xcode Archives", "Android emulators",
     ])
@@ -318,6 +319,9 @@ private func names(_ items: [DiscoveredItem]) -> [String] {
         ("cache.bun", .packageCaches, .delete, .always, [], "Bun"),
         ("cache.cargo", .packageCaches, .delete, .always, [.cargo], "Cargo"),
         ("cache.go", .packageCaches, .delete, .always, [.go], "Go"),
+        ("build.rust", .rustTargets, .delete, .ifInactive, [.cargo], "Rust target"),
+        ("build.flutter", .flutterBuilds, .delete, .ifInactive, [], "Flutter builds"),
+        ("build.swift", .swiftBuilds, .delete, .ifInactive, [.swiftBuild], "Swift .build"),
         ("gradle.caches", .gradle, .delete, .always, [.androidStudio, .gradleDaemon], "Gradle caches"),
         ("gradle.wrappers", .gradle, .delete, .always, [.gradleDaemon], "Old wrappers"),
         ("cache.tools", .toolCaches, .delete, .always, [], "Other tool caches"),

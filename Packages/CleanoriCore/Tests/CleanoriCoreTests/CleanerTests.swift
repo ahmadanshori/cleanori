@@ -202,6 +202,22 @@ private struct Unreachable: Error {}
     ]))
 }
 
+@Test func cleansAnOldRustTarget() async throws {
+    let s = try Sandbox(); defer { s.cleanup() }
+    try s.home.file("Developer/r/Cargo.toml", bytes: 16)
+    try s.home.file("Developer/r/src/main.rs", bytes: 16)
+    try s.home.file("Developer/r/target/CACHEDIR.TAG", bytes: 16)
+    try s.home.file("Developer/r/target/debug/r")
+    let target = try item(try await s.scan(), rule: "build.rust", named: "r/target")
+
+    let report = try await Cleaner(env: s.env(), log: s.log).clean([target])
+
+    #expect(report == CleanReport(deletedBytes: target.size.bytes))
+    #expect(!exists(target.url))
+    #expect(exists(s.url("Developer/r/Cargo.toml", directory: false)))
+    #expect(exists(s.url("Developer/r/src/main.rs", directory: false)))
+}
+
 // MARK: - Read-only folders
 
 private func setMode(_ mode: Int, _ url: URL) throws {

@@ -23,8 +23,8 @@ struct Project: Sendable {
 /// Walking a project root must stay cheap and bounded, because it holds 50 GB of `node_modules`:
 /// - `node_modules` is reported and never entered, and neither are `.git`, `Pods`, `DerivedData`, `build`
 ///   or a package (`.app`, `.xcarchive`, `.xcodeproj`...).
-/// - `.next`, `.expo`, `.gradle` and `.cxx` are not entered either. They are build output (the first three
-///   are offered for deletion as a whole by `build.web` and `build.android`), and build output holds copies of
+/// - `.next`, `.expo`, `.gradle`, `.cxx`, `.build`, `.dart_tool` and the `target` of a Cargo project are not entered
+///   either. They are build output (all but `.cxx` are offered for deletion as a whole), and build output holds copies of
 ///   `node_modules` that would otherwise show up as extra, overlapping items: Next.js puts one in
 ///   `.next/standalone`, and Android's CMake output (`android/app/.cxx`) mirrors the absolute path of the
 ///   sources it compiles, `node_modules` included.
@@ -90,12 +90,29 @@ enum ProjectDiscovery {
 
     /// `ios/Podfile`.
     static func hasPodfile(_ project: URL) -> Bool {
-        fileType(at: project.appending(path: "ios/Podfile", directoryHint: .notDirectory)) == S_IFREG
+        hasFile("ios/Podfile", in: project)
     }
 
     /// `package.json`.
     static func hasPackageJSON(_ project: URL) -> Bool {
-        fileType(at: project.appending(path: "package.json", directoryHint: .notDirectory)) == S_IFREG
+        hasFile("package.json", in: project)
+    }
+
+    /// A Cargo project whose `target` was made by cargo, which leaves `CACHEDIR.TAG` (or, before that existed, only
+    /// `.rustc_info.json`) in it. `target` is too common a name to go by `Cargo.toml` alone.
+    static func hasCargoTarget(_ project: URL) -> Bool {
+        hasFile("Cargo.toml", in: project)
+            && (hasFile("target/CACHEDIR.TAG", in: project) || hasFile("target/.rustc_info.json", in: project))
+    }
+
+    /// `pubspec.yaml`, a Dart or Flutter project.
+    static func hasPubspec(_ project: URL) -> Bool { hasFile("pubspec.yaml", in: project) }
+
+    /// `Package.swift`.
+    static func hasSwiftPackage(_ project: URL) -> Bool { hasFile("Package.swift", in: project) }
+
+    private static func hasFile(_ relPath: String, in project: URL) -> Bool {
+        fileType(at: project.appending(path: relPath, directoryHint: .notDirectory)) == S_IFREG
     }
 
     /// Whether `relPath` (such as `android/app/build`) below `project` is a real folder: every component
@@ -112,11 +129,12 @@ enum ProjectDiscovery {
     // MARK: - Walking
 
     private static let nodeModulesName = "node_modules"
+    private static let cargoTargetName = "target"
 
     /// Folders that are never entered or considered as projects: version control, build output, and the folders
     /// tools and macOS keep their own files in (see the type's documentation).
     private static let skippedFolders: Set<String> = [
-        ".git", "Pods", "DerivedData", "build", ".next", ".expo", ".gradle", ".cxx",
+        ".git", "Pods", "DerivedData", "build", ".next", ".expo", ".gradle", ".cxx", ".build", ".dart_tool",
         "Library",
         ".nvm", ".vscode", ".vscode-insiders", ".cursor", ".yarn", ".cache", ".local", ".config", ".npm",
         ".pnpm-store", ".bun", ".android", ".cargo", ".rustup",
@@ -199,7 +217,8 @@ enum ProjectDiscovery {
                 if name == nodeModulesName {
                     onNodeModules(location)
                     enumerator.skipDescendants()
-                } else if skippedFolders.contains(name) || values.isPackage == true {
+                } else if skippedFolders.contains(name) || values.isPackage == true
+                            || (name == cargoTargetName && hasCargoTarget(url.deletingLastPathComponent())) {
                     enumerator.skipDescendants()
                 } else {
                     onFolder(location)
@@ -302,21 +321,28 @@ extension Discovery {
 
     /// Each of `artifacts` (folders relative to a project, such as `android/app/build`) that exists in a
     /// project accepted by `marker`, named `<project path below its root>/<artifact>`
-    /// (`kavitorihr/kavitorihr_mobile/android/app/build`). Each item carries its project's last activity.
-    static func projectBuilds(artifacts: [String], marker: @escaping @Sendable (URL) -> Bool) -> Function {
+    /// (`kavitorihr/kavitorihr_mobile/android/app/build`). Each item carries its project's last activity, and with
+    /// `showsActivity` it says so like `nodeModules()` does, for a rule that ticks only inactive projects.
+    static func projectBuilds(
+        artifacts: [String], marker: @escaping @Sendable (URL) -> Bool, showsActivity: Bool = false
+    ) -> Function {
         { env in
+            let now = env.now()
             // A folder without any artifact is the common case, so that is checked before the marker.
             let projects = try ProjectDiscovery.projects(in: env) { project in
                 artifacts.contains { ProjectDiscovery.containsRealFolder($0, in: project) } && marker(project)
             }
             return projects.flatMap { project in
-                artifacts
+                let isActive = project.isActive(at: now, inactiveAfterDays: env.inactiveAfterDays)
+                return artifacts
                     .filter { ProjectDiscovery.containsRealFolder($0, in: project.root) }
                     .map { artifact in
                         DiscoveredItem(
                             url: project.root.appending(path: artifact, directoryHint: .isDirectory),
                             displayName: "\(project.name)/\(artifact)",
-                            lastActivity: project.lastActivity
+                            detail: showsActivity ? relativeAge(of: project.lastActivity, now: now) : nil,
+                            lastActivity: project.lastActivity,
+                            badges: showsActivity && isActive ? [.active] : []
                         )
                     }
             }

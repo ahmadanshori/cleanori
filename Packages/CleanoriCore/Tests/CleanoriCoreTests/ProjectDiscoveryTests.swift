@@ -593,3 +593,86 @@ private func path(_ rel: String, in home: TempHome) -> String {
     #expect(order.compactMap(ids.firstIndex(of:)) == order.compactMap(ids.firstIndex(of:)).sorted())
     #expect(order.allSatisfy(ids.contains))
 }
+
+// MARK: - Rust, Flutter and Swift
+
+@Test func findsRustFlutterAndSwiftBuilds() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.file("Developer/r/Cargo.toml", bytes: 16)
+    try home.file("Developer/r/target/CACHEDIR.TAG", bytes: 16)
+    try home.file("Developer/f/pubspec.yaml", bytes: 16)
+    try home.file("Developer/f/build/app/x", bytes: 16)
+    try home.file("Developer/f/.dart_tool/package_config.json", bytes: 16)
+    try home.file("Developer/s/Package.swift", bytes: 16)
+    try home.file("Developer/s/.build/debug/x", bytes: 16)
+
+    let rust = try await discover("build.rust", in: home)
+    #expect(names(rust) == ["r/target"])
+    #expect(rust.map(\.url.path) == [path("Developer/r/target", in: home)])
+    #expect(names(try await discover("build.flutter", in: home)) == ["f/.dart_tool", "f/build"])
+    #expect(names(try await discover("build.swift", in: home)) == ["s/.build"])
+}
+
+@Test func targetNeedsACargoProject() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    // Cargo's own mark is in it, but there is no Cargo project around it.
+    try home.file("Developer/loose/target/CACHEDIR.TAG", bytes: 16)
+    // A Cargo project whose `target` cargo did not make: it could be anything.
+    try home.file("Developer/own/Cargo.toml", bytes: 16)
+    try home.file("Developer/own/target/plan.txt", bytes: 16)
+    #expect(try await discover("build.rust", in: home).isEmpty)
+    // An older cargo leaves only this file.
+    try home.file("Developer/own/target/.rustc_info.json", bytes: 16)
+    #expect(names(try await discover("build.rust", in: home)) == ["own/target"])
+}
+
+@Test func buildNeedsAPubspec() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.file("Developer/web/package.json", bytes: 16)
+    try home.file("Developer/web/build/index.html", bytes: 16)
+    try home.file("Developer/loose/build/x", bytes: 16)
+    #expect(try await discover("build.flutter", in: home).isEmpty)
+}
+
+@Test func linkedBuildFoldersAreNotListed() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    // Build folders are sometimes moved to another disk and linked back.
+    try home.file("Elsewhere/target/CACHEDIR.TAG", bytes: 16)
+    try home.file("Developer/r/Cargo.toml", bytes: 16)
+    try home.symlink("Developer/r/target", to: home.url.appending(path: "Elsewhere/target"))
+    try home.file("Developer/s/Package.swift", bytes: 16)
+    try home.symlink("Developer/s/.build", to: home.url.appending(path: "Elsewhere/target"))
+    #expect(try await discover("build.rust", in: home).isEmpty)
+    #expect(try await discover("build.swift", in: home).isEmpty)
+}
+
+@Test func cargoTargetAndSwiftBuildAreNotSearched() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.file("Developer/r/Cargo.toml", bytes: 16)
+    try home.file("Developer/r/target/CACHEDIR.TAG", bytes: 16)
+    try home.file("Developer/r/target/x/node_modules/a/index.js", bytes: 16)
+    try home.file("Developer/s/.build/checkouts/y/node_modules/a/index.js", bytes: 16)
+    try home.file("Developer/f/.dart_tool/z/node_modules/a/index.js", bytes: 16)
+    // A folder that only happens to be called `target` is searched like any other.
+    try home.file("Developer/other/target/x/node_modules/a/index.js", bytes: 16)
+    #expect(names(try await discover("node.modules", in: home)) == ["other/target/x"])
+}
+
+@Test func recentRustProjectIsNotTicked() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    let now = wholeSecondNow()
+    for (name, days) in [("new", 1), ("old", 100)] {
+        try home.file("Developer/\(name)/Cargo.toml", bytes: 16, modified: now.daysEarlier(days))
+        try home.file("Developer/\(name)/target/CACHEDIR.TAG", bytes: 16, modified: now.daysEarlier(days))
+    }
+    let items = try await JunkScanner(env: .test(home: home, now: now)).scan()
+        .groups.first { $0.id == .rustTargets }?.items ?? []
+    let new = try #require(items.first { $0.displayName == "new/target" })
+    let old = try #require(items.first { $0.displayName == "old/target" })
+    #expect(!new.isSelectedByDefault)
+    #expect(new.badges == [.active])
+    #expect(new.detail == "1 day")
+    #expect(old.isSelectedByDefault)
+    #expect(old.badges.isEmpty)
+    #expect(old.detail == "100 days")
+}

@@ -161,6 +161,41 @@ public enum Catalog {
             discover: Discovery.projectBuilds(artifacts: ["ios/Pods"], marker: ProjectDiscovery.hasPodfile)
         ),
         CleanupRule(
+            id: "build.rust",
+            title: "Rust target",
+            group: .rustTargets,
+            method: .delete,
+            defaultSelection: .ifInactive,
+            locks: [.cargo],
+            regenerateHint: "Rebuilt by the next cargo build, which can take long for a large project",
+            discover: Discovery.projectBuilds(
+                artifacts: ["target"], marker: ProjectDiscovery.hasCargoTarget, showsActivity: true
+            )
+        ),
+        CleanupRule(
+            id: "build.flutter",
+            title: "Flutter builds",
+            group: .flutterBuilds,
+            method: .delete,
+            defaultSelection: .ifInactive,
+            regenerateHint: "Rebuilt by the next flutter run, and .dart_tool by flutter pub get",
+            discover: Discovery.projectBuilds(
+                artifacts: ["build", ".dart_tool"], marker: ProjectDiscovery.hasPubspec, showsActivity: true
+            )
+        ),
+        CleanupRule(
+            id: "build.swift",
+            title: "Swift .build",
+            group: .swiftBuilds,
+            method: .delete,
+            defaultSelection: .ifInactive,
+            locks: [.swiftBuild],
+            regenerateHint: "Rebuilt by the next swift build, which downloads its packages again",
+            discover: Discovery.projectBuilds(
+                artifacts: [".build"], marker: ProjectDiscovery.hasSwiftPackage, showsActivity: true
+            )
+        ),
+        CleanupRule(
             id: "gradle.caches",
             title: "Gradle caches",
             group: .gradle,

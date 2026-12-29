@@ -6,6 +6,9 @@ public enum RuleGroup: String, CaseIterable, Sendable {
     case nodeModules
     case packageCaches
     case projectBuilds
+    case rustTargets
+    case flutterBuilds
+    case swiftBuilds
     case gradle
     case toolCaches
     case simulators
@@ -20,6 +23,9 @@ public enum RuleGroup: String, CaseIterable, Sendable {
         case .nodeModules: "node_modules"
         case .packageCaches: "Package caches"
         case .projectBuilds: "Project builds"
+        case .rustTargets: "Rust target"
+        case .flutterBuilds: "Flutter builds"
+        case .swiftBuilds: "Swift .build"
         case .gradle: "Gradle caches"
         case .toolCaches: "Other tool caches"
         case .simulators: "iOS Simulators"
