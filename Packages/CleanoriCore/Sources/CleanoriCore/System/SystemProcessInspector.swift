@@ -9,6 +9,10 @@ public struct SystemProcessInspector: ProcessInspector {
         Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
     }
 
+    public func runningBundleURLs() -> [URL] {
+        NSWorkspace.shared.runningApplications.compactMap(\.bundleURL)
+    }
+
     /// Every process whose arguments this user may read.
     ///
     /// The process list comes from `sysctl(KERN_PROC_ALL)` and each process's arguments from

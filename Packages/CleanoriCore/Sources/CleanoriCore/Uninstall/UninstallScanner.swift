@@ -19,6 +19,18 @@ public struct AppEntry: Sendable, Identifiable {
     }
 }
 
+extension Sequence where Element == AppEntry {
+    /// What all the leftovers take. One that several apps share is listed with each of them, but takes its space once.
+    public var uniqueLeftoverBytes: Int64 {
+        var seen = Set<String>()
+        return reduce(0) { total, entry in
+            entry.leftovers.reduce(total) { seen.insert($1.url.path).inserted ? $0 + $1.size.bytes : $0 }
+        }
+    }
+
+    public var uniqueTotalBytes: Int64 { reduce(uniqueLeftoverBytes) { $0 + $1.item.size.bytes } }
+}
+
 /// The rule IDs of the Uninstaller's items. Like Large Files, it has no catalog rule; `Cleaner.uninstall` knows them.
 enum UninstallRule {
     static let app = "uninstall.app"
@@ -67,6 +79,7 @@ public struct UninstallScanner: Sendable {
     public func scan(progress: (@Sendable (ScanProgress) -> Void)? = nil) async throws -> [AppEntry] {
         try Task.checkCancellation()
         let installed = InstalledApps.find(in: env.applicationFolders)
+        let leftovers = installed.leftoversByApp(home: env.home)
         let total = progress.map(ProgressTotal.init)
         let entries = try await withThrowingTaskGroup(of: AppEntry?.self) { tasks in
             var found: [AppEntry] = []
@@ -74,7 +87,7 @@ public struct UninstallScanner: Sendable {
             var running = 0
             while true {
                 while running < Self.maxConcurrentApps, let app = pending.next() {
-                    tasks.addTask { try await entry(for: app, among: installed, progress: total) }
+                    tasks.addTask { try await entry(for: app, leftovers: leftovers[app.url.path] ?? [], progress: total) }
                     running += 1
                 }
                 guard running > 0, let entry = try await tasks.next() else { break }
@@ -89,12 +102,39 @@ public struct UninstallScanner: Sendable {
         }
     }
 
+    // MARK: - After the scan
+
+    /// `old` as it is now, for the moment the user asks to remove it: which leftovers there are, whose they are and whether
+    /// the app runs can all have changed since the scan. Sizes are kept, and only what is new is measured. `nil` when the
+    /// app is gone or another one is in its place.
+    public func refresh(_ old: AppEntry) async throws -> AppEntry? {
+        let installed = InstalledApps.find(in: env.applicationFolders)
+        guard let app = installed.apps.first(where: { $0.url.path == old.app.url.path }), app.bundleID == old.app.bundleID
+        else { return nil }
+        var known = Dictionary(old.leftovers.map { ($0.url.path, $0.size) }, uniquingKeysWith: { first, _ in first })
+        if app.version == old.app.version { known[app.url.path] = old.item.size }
+        return try await entry(for: app, leftovers: installed.leftovers(of: app, home: env.home), known: known, progress: nil)
+    }
+
+    /// `entries` with the locks that hold right now: an app may have been opened or quit since the scan.
+    public func withCurrentLocks(_ entries: [AppEntry]) -> [AppEntry] {
+        entries.map { entry in
+            var item = entry.item
+            item.lock = lock(for: entry.app, locks: item.locks)
+            return AppEntry(app: entry.app, item: item, leftovers: entry.leftovers)
+        }
+    }
+
     // MARK: - One app
 
-    private func entry(for app: InstalledApp, among installed: InstalledApps, progress: ProgressTotal?) async throws -> AppEntry? {
-        let locks = [LockCondition.appRunning(bundleID: app.bundleID, name: app.displayName)]
+    private func entry(
+        for app: InstalledApp, leftovers found: [Leftover], known: [String: SizeResult] = [:], progress: ProgressTotal?
+    ) async throws -> AppEntry? {
+        let locks: [LockCondition] = [
+            .appRunning(bundleID: app.bundleID, name: app.displayName), .bundleRunning(url: app.url, name: app.displayName),
+        ]
         let lock = lock(for: app, locks: locks)
-        guard let size = try await size(of: app.url, progress: progress) else { return nil }
+        guard let size = try await size(of: app.url, known: known, progress: progress) else { return nil }
         let item = ScanItem(
             ruleID: UninstallRule.app, url: app.url, displayName: app.displayName, detail: app.version, size: size,
             method: .trash, lock: lock, locks: locks
@@ -102,8 +142,8 @@ public struct UninstallScanner: Sendable {
 
         var leftovers: [ScanItem] = []
         let homePrefix = env.home.path + "/"
-        for leftover in installed.leftovers(of: app, home: env.home) {
-            guard let size = try await self.size(of: leftover.url, progress: progress) else { continue }
+        for leftover in found {
+            guard let size = try await self.size(of: leftover.url, known: known, progress: progress) else { continue }
             var protected: LockReason?
             if case .denied = safety.check(leftover.url, method: .trash, isCatalogItem: false) { protected = .protectedLocation }
             let path = leftover.url.path
@@ -131,7 +171,8 @@ public struct UninstallScanner: Sendable {
     }
 
     /// `nil` when nothing is there any more. What cannot be measured for another reason counts as 0 bytes, approximate.
-    private func size(of url: URL, progress: ProgressTotal?) async throws -> SizeResult? {
+    private func size(of url: URL, known: [String: SizeResult], progress: ProgressTotal?) async throws -> SizeResult? {
+        if let size = known[url.path] { return size }
         do {
             return try await DirectorySizer().size(of: url, progress: progress?.callbackForOneItem())
         } catch let cancellation as CancellationError {

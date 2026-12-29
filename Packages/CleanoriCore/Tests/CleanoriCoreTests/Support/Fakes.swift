@@ -5,9 +5,11 @@ import CleanoriCore
 struct FakeProcessInspector: ProcessInspector {
     var bundleIDs: Set<String> = []
     var processes: [RunningProcess] = []
+    var bundleURLs: [URL] = []
 
     func runningBundleIDs() -> Set<String> { bundleIDs }
     func runningProcesses() -> [RunningProcess] { processes }
+    func runningBundleURLs() -> [URL] { bundleURLs }
 }
 
 /// The error the fakes throw when told to fail.

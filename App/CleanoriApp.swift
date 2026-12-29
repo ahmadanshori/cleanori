@@ -36,8 +36,9 @@ private struct RootView: View {
             model.refreshCapacity()
             #if DEBUG
             // A manual check without clicking. It only ever scans, never cleans or moves anything:
-            // CLEANORI_AUTOSCAN=1 opens Developer Junk and scans, CLEANORI_AUTOSCAN=largefiles does the same for Large Files
-            // CLEANORI_AUTOSCAN=uninstaller for the Uninstaller, and CLEANORI_AUTOSCAN=diskmap for Disk Map (which scans CLEANORI_HOME, or the real home when that is unset).
+            // CLEANORI_AUTOSCAN=1 opens Developer Junk and scans, CLEANORI_AUTOSCAN=largefiles does the same for Large
+            // Files, CLEANORI_AUTOSCAN=uninstaller for the Uninstaller and CLEANORI_AUTOSCAN=diskmap for Disk Map (which
+            // scans CLEANORI_HOME, or the real home when that is unset).
             switch ProcessInfo.processInfo.environment["CLEANORI_AUTOSCAN"]?.lowercased() {
             case "1":
                 model.selection = .developerJunk
@@ -59,6 +60,7 @@ private struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshCapacity()
             model.refreshFullDiskAccess()
+            model.uninstaller.refreshLocks()
         }
     }
 

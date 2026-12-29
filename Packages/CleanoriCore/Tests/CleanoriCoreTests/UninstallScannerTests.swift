@@ -35,7 +35,11 @@ private func addBinary(_ mebibytes: Int, to rel: String, in home: TempHome) thro
     #expect(small.item.ruleID == "uninstall.app")
     #expect(small.item.method == .trash)
     #expect(small.item.lock == nil)
-    #expect(small.item.locks == [.appRunning(bundleID: "com.x.Small", name: "Small")])
+    let locks: [LockCondition] = [
+        .appRunning(bundleID: "com.x.Small", name: "Small"), .bundleRunning(url: small.app.url, name: "Small"),
+    ]
+    #expect(small.item.locks == locks)
+    #expect(small.leftovers.map(\.locks) == [locks])
     #expect(small.leftovers.map(\.ruleID) == ["uninstall.leftover"])
     #expect(small.leftovers.map(\.method) == [.trash])
     #expect(small.leftovers.map(\.displayName) == ["Library/Caches/com.x.Small"])
@@ -124,4 +128,73 @@ private func addBinary(_ mebibytes: Int, to rel: String, in home: TempHome) thro
         counts.withLock { $0.append(progress.itemsScanned) }
     }
     #expect(counts.withLock { $0 } == [2_000])
+}
+
+@Test func appWhoseHelperRunsIsLocked() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    let app = try home.app("Applications/App.app", id: "com.x.App")
+    try home.app("Applications/App.app2/Helper.app", id: "com.y.Neighbour")
+    func lock(running url: URL) async throws -> LockReason? {
+        let env = CoreEnvironment.test(home: home, processes: FakeProcessInspector(bundleURLs: [url]))
+        return try await UninstallScanner(env: env).scan().first { $0.app.bundleID == "com.x.App" }?.item.lock
+    }
+    // The ID of a helper need not begin with the app's.
+    #expect(try await lock(running: app.appending(path: "Contents/Library/LoginItems/Menu.app")) == .appRunning(name: "App"))
+    #expect(try await lock(running: app) == .appRunning(name: "App"))
+    #expect(try await lock(running: home.url.appending(path: "Applications/App.app2/Helper.app")) == nil)
+}
+
+@Test func protectedLeftoversAreLocked() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    // iPhone backups live in a folder with this name.
+    try home.app("Applications/MobileSync.app", id: "com.x.Sync")
+    try home.file("Library/Application Support/MobileSync/Backup/x", bytes: 16)
+    let entry = try #require(try await scan(home).first)
+    #expect(entry.leftovers.map(\.lock) == [.protectedLocation])
+    #expect(entry.leftovers.map(\.isSelectedByDefault) == [false])
+}
+
+@Test func refreshSeesWhatChangedSinceTheScan() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.app("Applications/App.app", id: "com.x.App")
+    try home.file("Library/Caches/com.x.App/x", bytes: mib)
+    let old = try #require(try await scan(home).first)
+    #expect(old.leftovers.map(\.isSelectedByDefault) == [true])
+
+    // A second copy, and a new leftover.
+    try home.app("Applications/Copy.app", id: "com.x.App")
+    try home.file("Library/Logs/com.x.App/y", bytes: 2 * mib)
+    let env = CoreEnvironment.test(home: home, processes: FakeProcessInspector(bundleIDs: ["com.x.App"]))
+    let fresh = try #require(try await UninstallScanner(env: env).refresh(old))
+    #expect(fresh.id == old.id)
+    #expect(fresh.leftovers.map(\.displayName) == ["Library/Logs/com.x.App", "Library/Caches/com.x.App"])
+    #expect(fresh.leftovers.map(\.size.bytes) == [Int64(2 * mib), Int64(mib)])
+    #expect(fresh.leftovers.allSatisfy { !$0.isSelectedByDefault })
+    #expect(fresh.item.lock == .appRunning(name: "App"))
+
+    try FileManager.default.removeItem(at: old.app.url)
+    #expect(try await UninstallScanner(env: .test(home: home)).refresh(old) == nil)
+    try home.app("Applications/App.app", id: "com.y.Other")
+    #expect(try await UninstallScanner(env: .test(home: home)).refresh(old) == nil)
+}
+
+@Test func locksCanBeReadAgain() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.app("Applications/App.app", id: "com.x.App")
+    let running = try await scan(home, running: ["com.x.App"])
+    let quit = UninstallScanner(env: .test(home: home)).withCurrentLocks(running)
+    #expect(running.map(\.item.lock) == [.appRunning(name: "App")])
+    #expect(quit.map(\.item.lock) == [nil])
+}
+
+@Test func sharedLeftoversCountOnceInTheTotal() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.app("Applications/One.app", id: "com.x.App")
+    try home.app("Applications/Two.app", id: "com.x.App")
+    try home.file("Library/Caches/com.x.App/x", bytes: 5 * mib)
+    let entries = try await scan(home)
+    let apps = entries.reduce(0) { $0 + $1.item.size.bytes }
+    #expect(entries.map(\.leftoverBytes) == [Int64(5 * mib), Int64(5 * mib)])
+    #expect(entries.uniqueLeftoverBytes == Int64(5 * mib))
+    #expect(entries.uniqueTotalBytes == apps + Int64(5 * mib))
 }

@@ -55,7 +55,7 @@ private func names(_ trasher: FakeTrasher) -> [String] { trasher.trashed.map(\.l
     let ticked = entry.leftovers.filter(\.isSelectedByDefault)
     let trasher = FakeTrasher()
 
-    let report = try await Cleaner(env: s.env(trasher: trasher), log: s.log).uninstall(entry.item, leftovers: ticked)
+    let report = try await Cleaner(env: s.env(trasher: trasher), log: s.log).uninstall(entry, leftovers: ticked)
 
     #expect(names(trasher) == ["App.app", "com.x.App", "com.x.App.plist"])
     #expect(report == CleanReport(trashedBytes: entry.item.size.bytes + ticked.reduce(0) { $0 + $1.size.bytes }))
@@ -68,7 +68,7 @@ private func names(_ trasher: FakeTrasher) -> [String] { trasher.trashed.map(\.l
     let trasher = FakeTrasher(failing: [entry.item.url])
 
     let report = try await Cleaner(env: s.env(trasher: trasher), log: s.log)
-        .uninstall(entry.item, leftovers: entry.leftovers)
+        .uninstall(entry, leftovers: entry.leftovers)
 
     #expect(trasher.trashed.isEmpty)
     #expect(report.failed == [entry.item.id: "Fake failure"])
@@ -83,7 +83,7 @@ private func names(_ trasher: FakeTrasher) -> [String] { trasher.trashed.map(\.l
     let trasher = FakeTrasher()
 
     let report = try await Cleaner(env: s.env(running: ["com.x.App"], trasher: trasher), log: s.log)
-        .uninstall(entry.item, leftovers: entry.leftovers)
+        .uninstall(entry, leftovers: entry.leftovers)
 
     #expect(trasher.trashed.isEmpty)
     #expect(report.skipped[entry.item.id] == "App is running")
@@ -101,7 +101,7 @@ private func names(_ trasher: FakeTrasher) -> [String] { trasher.trashed.map(\.l
     let trasher = FakeTrasher()
 
     let report = try await Cleaner(env: s.env(trasher: trasher), log: s.log)
-        .uninstall(entry.item, leftovers: entry.leftovers)
+        .uninstall(entry, leftovers: entry.leftovers)
 
     #expect(names(trasher) == ["App.app", "App"])
     #expect(report.skipped.values.sorted() == ["Is a symbolic link", "No longer exists"])
@@ -120,10 +120,10 @@ private func names(_ trasher: FakeTrasher) -> [String] { trasher.trashed.map(\.l
     let trasher = FakeTrasher()
     let cleaner = Cleaner(env: s.env(trasher: trasher), log: s.log)
 
-    let report = try await cleaner.uninstall(entry.item, leftovers: [
+    let report = try await cleaner.uninstall(entry, leftovers: [
         item("largeFiles", document),
         item("uninstall.leftover", cache, .delete),
-        // The right rule, but nowhere that an app leaves things.
+        // The right rule, but nothing this app left behind.
         item("uninstall.leftover", source),
         item("uninstall.leftover", document),
     ])
@@ -131,19 +131,100 @@ private func names(_ trasher: FakeTrasher) -> [String] { trasher.trashed.map(\.l
     #expect(report.skipped == [
         "largeFiles|\(document.path)": "Unknown rule",
         "uninstall.leftover|\(cache.path)": "Unknown rule",
-        "uninstall.leftover|\(source.path)": "Not a place for leftovers",
-        "uninstall.leftover|\(document.path)": "Not a place for leftovers",
+        "uninstall.leftover|\(source.path)": "Not a leftover of this app",
+        "uninstall.leftover|\(document.path)": "Not a leftover of this app",
     ])
 
     // What is passed as the app has to be one.
-    let notAnApp = try await cleaner.uninstall(item("uninstall.app", cache), leftovers: [])
+    let notAnApp = try await cleaner.uninstall(AppEntry(app: entry.app, item: item("uninstall.app", cache), leftovers: []), leftovers: [])
     #expect(notAnApp.skipped.values.map { $0 } == ["Not an app in an Applications folder"])
-    let wrongRule = try await cleaner.uninstall(item("largeFiles", entry.item.url), leftovers: [])
+    let wrongRule = try await cleaner.uninstall(
+        AppEntry(app: entry.app, item: item("largeFiles", entry.item.url), leftovers: []), leftovers: []
+    )
     #expect(wrongRule.skipped.values.map { $0 } == ["Unknown rule"])
     // And an ordinary clean does not take the Uninstaller's items.
     let clean = try await cleaner.clean([entry.item] + entry.leftovers)
     #expect(Set(clean.skipped.values) == ["Unknown rule"])
     #expect(names(trasher) == ["App.app"])
+}
+
+@Test func dataThatAnotherCopyUsesByNowStays() async throws {
+    let s = try Sandbox(); defer { s.cleanup() }
+    let entry = try await s.entry()
+    // Since the scan, a second copy was installed. It uses the same data, so what was certain is not any more.
+    try s.home.app("Applications/App Beta.app", id: "com.x.App")
+    let trasher = FakeTrasher()
+
+    let report = try await Cleaner(env: s.env(trasher: trasher), log: s.log)
+        .uninstall(entry, leftovers: entry.leftovers.filter(\.isSelectedByDefault))
+
+    #expect(names(trasher) == ["App.app"])
+    #expect(report.skipped.count == 2)
+    #expect(Set(report.skipped.values) == ["Another app uses it too"])
+}
+
+@Test func anAppThatWasReplacedStays() async throws {
+    let s = try Sandbox(); defer { s.cleanup() }
+    let entry = try await s.entry()
+    try s.home.app("Applications/App.app", id: "com.y.Other")
+    let trasher = FakeTrasher()
+    let report = try await Cleaner(env: s.env(trasher: trasher), log: s.log).uninstall(entry, leftovers: entry.leftovers)
+    #expect(trasher.trashed.isEmpty)
+    #expect(report.skipped[entry.item.id] == "Replaced by another app since the scan")
+}
+
+@Test func anAppWhoseHelperRunsStays() async throws {
+    let s = try Sandbox(); defer { s.cleanup() }
+    let entry = try await s.entry()
+    let trasher = FakeTrasher()
+    var env = s.env(trasher: trasher)
+    env.processes = FakeProcessInspector(
+        bundleIDs: ["net.vendor.App-Helper"], bundleURLs: [s.url("Applications/App.app/Contents/Library/LoginItems/Helper.app")]
+    )
+    let report = try await Cleaner(env: env, log: s.log).uninstall(entry, leftovers: entry.leftovers)
+    #expect(trasher.trashed.isEmpty)
+    #expect(report.skipped[entry.item.id] == "App is running")
+}
+
+/// Starts an app when the first item is moved.
+private final class StartingTrasher: Trasher, ProcessInspector {
+    private let state = Mutex<(trashed: [URL], running: Set<String>)>(([], []))
+    var trashed: [URL] { state.withLock { $0.trashed } }
+    func trash(_ url: URL) { state.withLock { $0.trashed.append(url); $0.running = ["com.x.App"] } }
+    func runningBundleIDs() -> Set<String> { state.withLock { $0.running } }
+    func runningProcesses() -> [RunningProcess] { [] }
+    func runningBundleURLs() -> [URL] { [] }
+}
+
+@Test func leftoversStayWhenAnotherCopyIsOpenedMeanwhile() async throws {
+    let s = try Sandbox(); defer { s.cleanup() }
+    let entry = try await s.entry()
+    let trasher = StartingTrasher()
+    var env = s.env(trasher: trasher)
+    env.processes = trasher
+    let report = try await Cleaner(env: env, log: s.log).uninstall(entry, leftovers: entry.leftovers)
+    #expect(trasher.trashed == [entry.item.url])
+    #expect(Set(report.skipped.values) == ["App is running"])
+}
+
+@Test func leftoversBehindANewLinkStay() async throws {
+    let s = try Sandbox(); defer { s.cleanup() }
+    let entry = try await s.entry()
+    try FileManager.default.moveItem(at: s.url("Library/Caches"), to: s.url("Moved"))
+    try s.home.symlink("Library/Caches", to: s.url("Moved"))
+    let trasher = FakeTrasher()
+    let report = try await Cleaner(env: s.env(trasher: trasher), log: s.log).uninstall(entry, leftovers: entry.leftovers)
+    #expect(!names(trasher).contains("com.x.App"))
+    #expect(Array(report.skipped.values) == ["Path goes through a symbolic link"])
+}
+
+@Test func aRepeatedLeftoverIsMovedOnce() async throws {
+    let s = try Sandbox(); defer { s.cleanup() }
+    let entry = try await s.entry()
+    let trasher = FakeTrasher()
+    _ = try await Cleaner(env: s.env(trasher: trasher), log: s.log)
+        .uninstall(entry, leftovers: entry.leftovers + entry.leftovers)
+    #expect(trasher.trashed.count == 4)
 }
 
 @Test func uninstallNeedsAWritableLog() async throws {
@@ -152,7 +233,7 @@ private func names(_ trasher: FakeTrasher) -> [String] { trasher.trashed.map(\.l
     let trasher = FakeTrasher()
     let blocked = CleanLog(directory: try s.logs.file("file", bytes: 1).appending(path: "logs"), now: { Date.now })
     await #expect(throws: CleanerError.self) {
-        _ = try await Cleaner(env: s.env(trasher: trasher), log: blocked).uninstall(entry.item, leftovers: [])
+        _ = try await Cleaner(env: s.env(trasher: trasher), log: blocked).uninstall(entry, leftovers: [])
     }
     #expect(trasher.trashed.isEmpty)
 }
@@ -182,6 +263,7 @@ private func names(_ trasher: FakeTrasher) -> [String] { trasher.trashed.map(\.l
     let elsewhere = try disk.app("Elsewhere/C.app", id: "c")
     #expect(g.checkApp(elsewhere) == denied)
     #expect(g.checkApp(folder.appending(path: "../Elsewhere/C.app")) == denied)
+    #expect(g.checkApp(folder.appending(path: "../Applications/A.app")) == denied)
     #expect(SafetyGuard(home: home.url).checkApp(app) == denied)
 }
 

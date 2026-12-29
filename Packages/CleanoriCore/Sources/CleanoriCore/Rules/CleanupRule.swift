@@ -61,6 +61,8 @@ public enum LockCondition: Sendable, Equatable {
     /// (`com.x.App` for `com.x.App.ShipIt`), or an ID that begins with it (`com.unity3d.UnityEditor5.x` for
     /// `com.unity3d.UnityEditor`). For cache folders whose app is not known to be installed.
     case appOfFolderRunning(folder: String)
+    /// The app at `url` is running, or a helper inside it is, whatever that calls itself.
+    case bundleRunning(url: URL, name: String)
     /// A process with this executable name is running, optionally with an argument containing a substring.
     case processRunning(executable: String, argumentContains: String?, name: String)
 
@@ -93,6 +95,10 @@ public enum LockCondition: Sendable, Equatable {
         switch self {
         case .appRunning(let bundleID, let name):
             return p.runningBundleIDs().contains(bundleID) ? .appRunning(name: name) : nil
+        case .bundleRunning(let url, let name):
+            let path = url.path
+            let isRunning = p.runningBundleURLs().contains { $0.path == path || $0.path.hasPrefix(path + "/") }
+            return isRunning ? .appRunning(name: name) : nil
         case .appOfFolderRunning(let folder):
             let name = folder.lowercased()
             let isRunning = p.runningBundleIDs().contains {

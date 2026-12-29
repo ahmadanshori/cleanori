@@ -98,7 +98,7 @@ final class AppModel {
         case .uninstaller:
             guard let entries = uninstaller.entries else { return nil }
             return ScanSummary(
-                bytes: entries.reduce(0) { $0 + $1.totalBytes }, detail: entries.count == 1 ? "1 app" : "\(entries.count) apps"
+                bytes: entries.uniqueTotalBytes, detail: entries.count == 1 ? "1 app" : "\(entries.count) apps"
             )
         case .diskMap:
             guard let root = diskMap.root else { return nil }

@@ -106,6 +106,7 @@ private final class SwitchableProcesses: ProcessInspector {
     func start(_ bundleID: String) { bundleIDs.withLock { _ = $0.insert(bundleID) } }
     func runningBundleIDs() -> Set<String> { bundleIDs.withLock { $0 } }
     func runningProcesses() -> [RunningProcess] { [] }
+    func runningBundleURLs() -> [URL] { [] }
 }
 
 private struct Unreachable: Error {}

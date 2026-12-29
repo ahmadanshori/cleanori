@@ -28,13 +28,15 @@ struct CleanReportBanner: View {
         }
         return text
     }
+    /// Something failed, or the headline itself is bad news.
+    private var needsAttention: Bool { !report.failed.isEmpty || context.isProblem }
     private var hasProblems: Bool { !report.skipped.isEmpty || !report.failed.isEmpty }
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: report.failed.isEmpty ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+            Image(systemName: needsAttention ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
                 .font(.system(size: 16))
-                .foregroundStyle(report.failed.isEmpty ? Theme.accent : .orange)
+                .foregroundStyle(needsAttention ? .orange : Theme.accent)
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
@@ -57,6 +59,11 @@ struct CleanReportBanner: View {
                         }
                         .buttonStyle(.link)
                         .font(.system(size: 11.5))
+                        if !context.stayed.isEmpty {
+                            Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting(context.stayed) }
+                                .buttonStyle(.link)
+                                .font(.system(size: 11.5))
+                        }
                     }
                     if showsDetails {
                         details

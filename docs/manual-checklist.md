@@ -140,7 +140,12 @@ home is refused as outside your home folder.
   containers start unticked.
 - [x] Removing the sample app from the app's own model moved it and the three ticked leftovers to `<scratch>/.Trash`; the
   three unticked ones, other apps and Documents were left alone; the log has four `trash` lines.
-- [x] (code) When the app cannot be moved, or was opened after the scan, none of its leftovers are touched.
+- [x] When the app cannot be moved, the report says so with the reason and an orange mark, its row stays and none of its
+  leftovers are touched. A leftover that cannot be moved is named, with Reveal in Finder. (Scratch home, folders made
+  read-only.)
+- [x] Remove looks at the app again before the sheet opens: with a second copy installed after the scan nothing starts
+  ticked, and an app that is gone by then gets an alert and leaves the list.
+- [x] (code) An app that was opened after the scan, or one of whose helpers runs, is left alone with its leftovers.
 - [x] On the real Mac, names only and nothing removed: the leftovers of 24 apps were compared with `~/Library`. No entry of
   another installed app is listed.
 - [ ] **Owner:** scan the real Mac in the app, and check that the sizes look right and how long it takes.

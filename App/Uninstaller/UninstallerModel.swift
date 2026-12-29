@@ -36,6 +36,8 @@ final class UninstallerModel {
     /// The environment of the last scan, so a removal checks the same folders the user was shown.
     @ObservationIgnored private var environment: CoreEnvironment?
     @ObservationIgnored private var scanTask: Task<Void, Never>?
+    /// True while an app is looked at again before its sheet opens, so a second click does nothing.
+    @ObservationIgnored private var isPreparing = false
 
     init(settings: AppSettings) {
         self.settings = settings
@@ -113,13 +115,40 @@ final class UninstallerModel {
         if case .scanning = phase { phase = .scanning(progress) }
     }
 
+    /// Reads again which apps are running, so quitting one makes its row usable. Called when Cleanori becomes active.
+    func refreshLocks() {
+        guard let environment, let entries, !isScanning, !isRemoving else { return }
+        self.entries = UninstallScanner(env: environment).withCurrentLocks(entries)
+    }
+
     // MARK: - Finder
 
-    func reveal(_ url: URL) {
-        NSWorkspace.shared.activateFileViewerSelecting([url])
+    func reveal(_ urls: [URL]) {
+        NSWorkspace.shared.activateFileViewerSelecting(urls)
     }
 
     // MARK: - Removing
+
+    /// The entry the confirmation sheet should show for `entry`, looked at again now: the list can be hours old, and since
+    /// then the app may have been opened or updated, or a second copy installed that uses the same data. The list gets
+    /// the new entry too. `nil` when there is nothing to confirm: the app is gone (an alert says so) or cannot be removed
+    /// (its row says why).
+    func prepareRemoval(of entry: AppEntry) async -> AppEntry? {
+        guard let environment, !isPreparing, !isScanning, !isRemoving else { return nil }
+        isPreparing = true
+        defer { isPreparing = false }
+        guard let fresh = try? await UninstallScanner(env: environment).refresh(entry) else {
+            entries?.removeAll { $0.id == entry.id }
+            problem = CleanProblem(
+                title: "\(entry.app.displayName) is already gone",
+                message: "It is not in its Applications folder any more. What it left in your home folder is still there: put the app back to remove both together."
+            )
+            return nil
+        }
+        guard let index = entries?.firstIndex(where: { $0.id == entry.id }) else { return nil }
+        entries?[index] = fresh
+        return fresh.item.lock == nil ? fresh : nil
+    }
 
     /// Moves the app of `entry` and `leftovers`, the ones that were ticked in the sheet, to the Trash. What the sheet
     /// showed is what is passed on; `Cleaner` checks each item again and leaves the leftovers alone if the app stays.
@@ -129,12 +158,13 @@ final class UninstallerModel {
         case .results, .report: break
         case .idle, .scanning, .removing: return
         }
-        guard let env = environment else { return }
+        // Not listed any more: it was removed already, and this is a second click.
+        guard let env = environment, entries?.contains(where: { $0.id == entry.id }) == true else { return }
 
         phase = .removing(name: entry.app.displayName)
         let report: CleanReport
         do {
-            report = try await Cleaner(env: env, log: settings.makeCleanLog()).uninstall(entry.item, leftovers: leftovers)
+            report = try await Cleaner(env: env, log: settings.makeCleanLog()).uninstall(entry, leftovers: leftovers)
         } catch CleanerError.logUnavailable(let message) {
             phase = previous
             problem = CleanProblem(title: "Can't write the cleanup log", message: "\(message)\n\nNothing was removed.")
@@ -145,15 +175,26 @@ final class UninstallerModel {
             return
         }
 
-        let isRemoved = report.failed[entry.item.id] == nil && report.skipped[entry.item.id] == nil
-        let moved = [entry.item] + leftovers.filter { report.failed[$0.id] == nil && report.skipped[$0.id] == nil }
+        let appFailure = report.failed[entry.item.id], appSkip = report.skipped[entry.item.id]
+        let isRemoved = appFailure == nil && appSkip == nil
+        let stayed = leftovers.filter { report.failed[$0.id] != nil || report.skipped[$0.id] != nil }
+        let moved = [entry.item] + leftovers.filter { item in !stayed.contains { $0.id == item.id } }
         let size = report.trashedBytes.sizeText(approximate: moved.contains { $0.size.isApproximate })
         reportHeadline = isRemoved
             ? "\(entry.app.displayName) · \(size) moved to Trash" : "\(entry.app.displayName) was not removed"
+        let note: String? = if let appFailure {
+            "\(appFailure) If macOS did not allow it, look under Privacy & Security › App Management in System Settings."
+        } else if let appSkip {
+            "\(appSkip). Its leftovers were left alone."
+        } else {
+            nil
+        }
         reportContext = CleanReportContext(
             names: Dictionary(([entry.item] + leftovers).map { ($0.id, $0.displayName) }, uniquingKeysWith: { first, _ in first }),
-            note: report.failed[entry.item.id] == nil
-                ? nil : "If macOS did not allow it, look under Privacy & Security › App Management in System Settings."
+            note: note,
+            isProblem: !isRemoved,
+            // The app's row is gone after this, so this is where to get at what could not be moved.
+            stayed: isRemoved ? stayed.map(\.url).filter { (try? $0.checkResourceIsReachable()) == true } : []
         )
         if isRemoved { entries?.removeAll { $0.id == entry.id } }
         phase = .report(report)

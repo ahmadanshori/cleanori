@@ -109,29 +109,47 @@ public actor Cleaner {
         return report
     }
 
-    /// Moves an app to the Trash, then `leftovers`, both from `UninstallScanner`.
+    /// Moves the app of `entry` to the Trash, then `leftovers`, those of `entry.leftovers` that the user ticked.
     ///
     /// The app goes first. When it does not go, for whatever reason, its leftovers are all skipped: an app that stays
-    /// must keep its data. Nothing is ever deleted for good. Each item is checked right before it is moved, as in
-    /// `clean`; the app with `SafetyGuard.checkApp`, and a leftover also has to lie where apps leave things.
+    /// must keep its data. Nothing is ever deleted for good. The scan is not trusted: the app must still be the same one,
+    /// and what it leaves behind is worked out again before anything moves. A leftover that is not among that is skipped,
+    /// and so is one that was certainly this app's in the scan and is not any more (a second copy was installed). Then
+    /// each item is checked right before it is moved, as in `clean`; the app with `SafetyGuard.checkApp`.
     ///
     /// Throws like `clean`, without touching anything.
     public func uninstall(
-        _ app: ScanItem, leftovers: [ScanItem], onEvent: @Sendable (CleanEvent) -> Void = { _ in }
+        _ entry: AppEntry, leftovers: [ScanItem], onEvent: @Sendable (CleanEvent) -> Void = { _ in }
     ) throws -> CleanReport {
         try start()
         defer { isRunning = false }
 
+        let installed = InstalledApps.find(in: env.applicationFolders)
+        let current = installed.apps.first { $0.url.path == entry.item.url.path && $0.bundleID == entry.app.bundleID }
+        let owned = Dictionary(
+            (current.map { installed.leftovers(of: $0, home: env.home) } ?? []).map { ($0.url.path, $0.isCertain) },
+            uniquingKeysWith: { $0 && $1 }
+        )
+
         var report = CleanReport()
+        let app = entry.item
         onEvent(.started(app))
-        let outcome = trash(app, ofRule: UninstallRule.app)
+        let outcome = trash(app, ofRule: UninstallRule.app) {
+            if case .denied(let reason) = safetyGuard.checkApp(app.url) { return reason }
+            return current == nil ? "Replaced by another app since the scan" : nil
+        }
         record(outcome, of: app, in: &report, onEvent: onEvent)
         let isRemoved = if case .done = outcome { true } else { false }
 
         var seen: Set = [app.id]
         for leftover in leftovers where seen.insert(leftover.id).inserted {
             onEvent(.started(leftover))
-            let outcome = isRemoved ? trash(leftover, ofRule: UninstallRule.leftover) : .skip("The app was not removed")
+            let outcome = isRemoved ? trash(leftover, ofRule: UninstallRule.leftover) {
+                let verdict = safetyGuard.check(leftover.url, method: .trash, isCatalogItem: false)
+                if case .denied(let reason) = verdict { return reason }
+                guard let isCertain = owned[leftover.url.path] else { return "Not a leftover of this app" }
+                return leftover.isSelectedByDefault && !isCertain ? "Another app uses it too" : nil
+            } : .skip("The app was not removed")
             record(outcome, of: leftover, in: &report, onEvent: onEvent)
         }
         return report
@@ -248,20 +266,16 @@ public actor Cleaner {
         }
     }
 
-    /// One item of an uninstall: the app or a leftover, whichever `ruleID` says it has to be.
-    private func trash(_ item: ScanItem, ofRule ruleID: String) -> Outcome {
-        let url = item.url
-        if let reason = Self.unusableReason(for: url) { return .skip(reason) }
+    /// One item of an uninstall: the app or a leftover, whichever `ruleID` says it has to be. `refusal` is the last check,
+    /// with nothing between it and the move.
+    private func trash(_ item: ScanItem, ofRule ruleID: String, refusal: () -> String?) -> Outcome {
+        if let reason = Self.unusableReason(for: item.url) { return .skip(reason) }
         guard item.ruleID == ruleID, item.method == .trash else { return .skip("Unknown rule") }
-        let isLeftover = ruleID == UninstallRule.leftover
-        if isLeftover, !LeftoverLocations.contain(url, home: env.home) { return .skip("Not a place for leftovers") }
         let processes = env.processes
         if let lock = item.locks.lazy.compactMap({ $0.evaluate(processes) }).first { return .skip(lock.label) }
-        if let reason = linkedAncestorReason(for: url.path) { return .skip(reason) }
-        let verdict = isLeftover
-            ? safetyGuard.check(url, method: .trash, isCatalogItem: false) : safetyGuard.checkApp(url)
-        if case .denied(let reason) = verdict { return .skipped(reason: reason, logMessage: "SafetyGuard: \(reason)") }
-        return Self.attempt(on: url.path) { try env.trasher.trash(url) }
+        if let reason = linkedAncestorReason(for: item.url.path) { return .skip(reason) }
+        if let reason = refusal() { return .skip(reason) }
+        return Self.attempt(on: item.url.path) { try env.trasher.trash(item.url) }
     }
 
     /// Step 4: a simulator is deleted by UDID, and only one that `simctl` still lists.

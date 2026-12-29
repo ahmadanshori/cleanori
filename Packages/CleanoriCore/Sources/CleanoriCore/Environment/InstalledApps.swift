@@ -21,6 +21,20 @@ public struct InstalledApp: Sendable, Equatable {
 public struct InstalledApps: Sendable {
     /// Sorted by path.
     public let apps: [InstalledApp]
+    /// By bundle ID, and by name with and without its spaces, all in lowercase.
+    private let byID: [String: [InstalledApp]]
+    private let byName: [String: [InstalledApp]]
+
+    init(apps: [InstalledApp]) {
+        self.apps = apps
+        byID = Dictionary(grouping: apps) { $0.bundleID.lowercased() }
+        var byName: [String: [InstalledApp]] = [:]
+        for app in apps {
+            let names = app.names.map { $0.lowercased() }
+            for name in Set(names + names.map { $0.replacing(" ", with: "") }) { byName[name, default: []].append(app) }
+        }
+        self.byName = byName
+    }
 
     /// Looks for apps directly in `folders` and one folder down (`/Applications/Utilities`). Links are not followed, an
     /// app inside another app is not listed, and neither is one without a readable bundle ID.
@@ -50,28 +64,19 @@ public struct InstalledApps: Sendable {
 
     /// The apps with the longest bundle ID that is `name` or the start of it, up to a `.` (step 1 above).
     func owners(ofBundleID name: String) -> [InstalledApp] {
-        let folder = name.lowercased()
-        let matching = apps.filter { app in
-            let id = app.bundleID.lowercased()
-            return folder == id || folder.hasPrefix(id + ".")
+        var id = Substring(name.lowercased())
+        while true {
+            if let found = byID[String(id)] { return found }
+            guard let dot = id.lastIndex(of: ".") else { return [] }
+            id = id[..<dot]
         }
-        guard let longest = matching.map(\.bundleID.count).max() else { return [] }
-        return matching.filter { $0.bundleID.count == longest }
     }
 
     /// The apps that go by `name` (steps 2 and 3 above).
     func owners(ofName name: String) -> [InstalledApp] {
         let folder = name.lowercased()
-        if let id = Self.unlikelyFolderNames[folder] {
-            let known = apps.filter { $0.bundleID == id }
-            if !known.isEmpty { return known }
-        }
-        return apps.filter { app in
-            app.names.contains {
-                let name = $0.lowercased()
-                return name == folder || name.replacing(" ", with: "") == folder
-            }
-        }
+        if let id = Self.unlikelyFolderNames[folder], let known = byID[id] { return known }
+        return byName[folder] ?? []
     }
 
     /// Lowercased folder name to bundle ID.
@@ -81,7 +86,7 @@ public struct InstalledApps: Sendable {
 
     private static func isApp(_ url: URL) -> Bool { url.pathExtension.lowercased() == "app" }
 
-    private static func app(at url: URL) -> InstalledApp? {
+    static func app(at url: URL) -> InstalledApp? {
         guard let info = Self.info(ofBundleAt: url), let bundleID = Self.bundleID(in: info) else { return nil }
         let displayName = url.deletingPathExtension().lastPathComponent
         let others = ["CFBundleName", "CFBundleDisplayName"].compactMap { info[$0] as? String }.filter { !$0.isEmpty }

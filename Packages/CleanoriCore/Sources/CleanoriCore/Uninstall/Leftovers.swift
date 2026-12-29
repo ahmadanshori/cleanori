@@ -24,61 +24,62 @@ enum LeftoverLocations {
     static let withVendorFolders = ["Library/Application Support", "Library/Caches"]
     /// Here a name can start with a team ID or with `group.`, and what it holds is meant to be shared.
     static let shared = ["Library/Application Scripts", "Library/Group Containers"]
-
-    /// Whether `url` lies directly in one of the locations, or in a folder directly in one that has vendor folders.
-    static func contain(_ url: URL, home: URL) -> Bool {
-        let parent = url.deletingLastPathComponent().path
-        let grandparent = url.deletingLastPathComponent().deletingLastPathComponent().path
-        return all.contains { home.appending(path: $0).path == parent }
-            || withVendorFolders.contains { home.appending(path: $0).path == grandparent }
-    }
 }
 
 extension InstalledApps {
-    /// What `app`, one of `apps`, leaves in `~/Library`, sorted by path. Links are neither listed nor followed.
+    /// What `app`, one of `apps`, leaves in `~/Library`, sorted by path. See `leftoversByApp(home:)`.
+    public func leftovers(of app: InstalledApp, home: URL) -> [Leftover] {
+        leftoversByApp(home: home)[app.url.path] ?? []
+    }
+
+    /// What each of `apps` leaves in `~/Library`, sorted by path, under the path of the app. Links are neither listed nor
+    /// followed. Every folder is read once, however many apps there are.
     ///
     /// Each entry of the known locations is judged by its name:
     /// - The bundle ID of the app, or of an extension inside it, is certain. If the app is installed twice it is not,
     ///   because the copy that stays needs it.
     /// - The bundle ID followed by more, the ID behind a team ID, and a name of the app are uncertain.
-    /// - What belongs to an app with a longer bundle ID, and macOS's own `com.apple.*`, is not listed.
-    public func leftovers(of app: InstalledApp, home: URL) -> [Leftover] {
-        var found: [Leftover] = []
+    /// - What belongs to an app with a longer bundle ID is that app's alone.
+    func leftoversByApp(home: URL) -> [String: [Leftover]] {
+        var found: [String: [Leftover]] = [:]
+        let byVendor = Dictionary(grouping: apps.filter { $0.vendor != nil }) { $0.vendor ?? "" }
         for location in LeftoverLocations.all {
             for entry in Discovery.listEntries(of: location, in: home) {
-                if let isCertain = certainty(of: entry.name, in: location, for: app) {
-                    found.append(Leftover(url: entry.url, isCertain: isCertain))
-                } else if entry.isDirectory, LeftoverLocations.withVendorFolders.contains(location),
-                          entry.name.lowercased() == app.vendor {
-                    // The vendor's folder is never offered as a whole; only what is named after this app in it.
-                    found += Discovery.listEntries(of: "\(location)/\(entry.name)", in: home)
-                        .filter { certainty(of: $0.name, in: location, for: app) != nil }
-                        .map { Leftover(url: $0.url, isCertain: false) }
+                let claims = claims(on: entry.name, in: location)
+                for claim in claims {
+                    found[claim.app.url.path, default: []].append(Leftover(url: entry.url, isCertain: claim.isCertain))
+                }
+                // The vendor's folder is never offered as a whole; only what is named after one of its apps in it.
+                guard entry.isDirectory, LeftoverLocations.withVendorFolders.contains(location),
+                      let vendorApps = byVendor[entry.name.lowercased()]?.filter({ app in !claims.contains { $0.app == app } }),
+                      !vendorApps.isEmpty else { continue }
+                for inner in Discovery.listEntries(of: "\(location)/\(entry.name)", in: home) {
+                    for claim in self.claims(on: inner.name, in: location) where vendorApps.contains(claim.app) {
+                        found[claim.app.url.path, default: []].append(Leftover(url: inner.url, isCertain: false))
+                    }
                 }
             }
         }
-        return found.sorted { $0.url.path < $1.url.path }
+        return found.mapValues { $0.sorted { $0.url.path < $1.url.path } }
     }
 
-    /// Whether an entry called `name` is certainly (`true`) or possibly (`false`) a leftover of `app`; `nil` when it is
-    /// not one.
-    private func certainty(of name: String, in location: String, for app: InstalledApp) -> Bool? {
+    /// The apps an entry called `name` belongs to, certainly or possibly.
+    private func claims(on name: String, in location: String) -> [(app: InstalledApp, isCertain: Bool)] {
         let stem = Self.stem(of: name)
-        if stem.hasPrefix("com.apple."), !app.bundleID.lowercased().hasPrefix("com.apple.") { return nil }
-
         let byID = owners(ofBundleID: stem)
         if !byID.isEmpty {
-            guard byID.contains(app) else { return nil }
-            let isExact = stem == app.bundleID.lowercased() || app.extensionIDs.contains { $0.lowercased() == stem }
-            return isExact && byID.count == 1
+            return byID.map { app in
+                let isExact = stem == app.bundleID.lowercased() || app.extensionIDs.contains { $0.lowercased() == stem }
+                return (app, isExact && byID.count == 1)
+            }
         }
-        if LeftoverLocations.shared.contains(location), let id = Self.withoutGroupPrefix(stem),
-           owners(ofBundleID: id).contains(app) {
-            return false
+        var possible: [InstalledApp] = []
+        if LeftoverLocations.shared.contains(location), let id = Self.withoutGroupPrefix(stem) {
+            possible = owners(ofBundleID: id)
         }
-        let byName = owners(ofName: stem)
-        if !byName.isEmpty { return byName.contains(app) ? false : nil }
-        return app.names.contains { Self.isName($0, withVersion: stem) } ? false : nil
+        if possible.isEmpty { possible = owners(ofName: stem) }
+        if possible.isEmpty, let name = Self.withoutVersion(stem) { possible = owners(ofName: name) }
+        return possible.map { ($0, false) }
     }
 
     /// `name` in lowercase, without the ending macOS gives such files.
@@ -95,11 +96,9 @@ extension InstalledApps {
         stem.wholeMatch(of: /(?:[a-z0-9]{10}|group)\.(.+)/).map { String($0.1) }
     }
 
-    /// Whether `stem` is `name` followed by a version: `androidstudio2026.2` for `Android Studio`.
-    private static func isName(_ name: String, withVersion stem: String) -> Bool {
-        let name = name.lowercased().replacing(" ", with: ""), folder = stem.replacing(" ", with: "")
-        guard !name.isEmpty, folder.hasPrefix(name) else { return false }
-        return folder.dropFirst(name.count).wholeMatch(of: /[\-_]?[0-9][0-9.]*/) != nil
+    /// `androidstudio` for `androidstudio2026.2`; `nil` when no version ends it.
+    private static func withoutVersion(_ stem: String) -> String? {
+        stem.replacing(" ", with: "").wholeMatch(of: /(.+?)[\-_]?[0-9][0-9.]*/).map { String($0.1) }
     }
 }
 

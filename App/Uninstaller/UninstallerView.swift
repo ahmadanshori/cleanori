@@ -39,7 +39,12 @@ struct UninstallerView: View {
         case .scanning(let progress):
             ScanningPage(module: .uninstaller, progress: progress) { model.cancelScan() }
         case .results, .removing, .report:
-            ResultsPage(model: model) { confirming = $0 }
+            ResultsPage(model: model) { entry in
+                Task {
+                    // The sheet shows how things are now, not when the list was made.
+                    if let fresh = await model.prepareRemoval(of: entry) { confirming = fresh }
+                }
+            }
         }
     }
 
@@ -56,14 +61,12 @@ private struct ResultsPage: View {
 
     private var title: String {
         let entries = model.entries ?? []
-        let bytes = entries.reduce(Int64(0)) { $0 + $1.totalBytes }
-        return "\(entries.count == 1 ? "1 app" : "\(entries.count) apps") · \(bytes.fileSizeText)"
+        return "\(entries.count == 1 ? "1 app" : "\(entries.count) apps") · \(entries.uniqueTotalBytes.fileSizeText)"
     }
 
     private var subtitle: String {
         if case .removing(let name) = model.phase { return "Moving \(name) to the Trash…" }
-        let leftovers = (model.entries ?? []).reduce(Int64(0)) { $0 + $1.leftoverBytes }
-        return "\(leftovers.fileSizeText) of it in your home folder"
+        return "\((model.entries ?? []).uniqueLeftoverBytes.fileSizeText) of it in your home folder"
     }
 
     var body: some View {
@@ -118,7 +121,7 @@ private struct ResultsPage: View {
             let visible = model.visibleEntries
             LazyVStack(spacing: 0) {
                 ForEach(visible) { entry in
-                    AppRow(entry: entry, reveal: { model.reveal(entry.app.url) }, remove: { remove(entry) })
+                    AppRow(entry: entry, reveal: { model.reveal([entry.app.url]) }, remove: { remove(entry) })
                         .overlay(alignment: .top) {
                             if entry.id != visible.first?.id { Rectangle().fill(Theme.rowDivider).frame(height: 1) }
                         }
@@ -192,7 +195,7 @@ private struct AppRow: View {
                 .accessibilityLabel("Reveal \(entry.app.displayName) in Finder")
             Group {
                 if let lock = entry.item.lock {
-                    MethodTag(lock: lock)
+                    MethodTag(shortLock: lock)
                 } else {
                     Button("Remove…", action: remove)
                         .buttonStyle(OutlineButtonStyle())
@@ -203,6 +206,6 @@ private struct AppRow: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 48)
-        .help(entry.app.url.path)
+        .help([entry.app.url.path, entry.item.lock?.label].compactMap(\.self).joined(separator: "\n"))
     }
 }

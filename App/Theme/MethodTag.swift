@@ -45,6 +45,12 @@ struct MethodTag: View {
         style = .lock
     }
 
+    /// For a narrow column beside the app's own name: "Running" instead of "Visual Studio Code is running".
+    init(shortLock lock: LockReason) {
+        if case .appRunning = lock { text = "Running" } else { text = lock.label }
+        style = .lock
+    }
+
     var body: some View {
         Text(text)
             .font(.system(size: 10.5))

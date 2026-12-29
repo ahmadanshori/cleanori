@@ -41,8 +41,9 @@ Without it, macOS asks for each protected folder and some sizes are only estimat
   deleted with `xcrun simctl`. Things that cannot be rebuilt or may not be (Archives, SDKs, Android emulators, app
   caches, Hugging Face models) and every Large File go to the Trash.
 - The Uninstaller only ever uses the Trash: the app first, then the leftovers you ticked. If the app cannot be moved, its
-  leftovers stay. Only what carries the app's own bundle ID starts ticked. Apps that are running, belong to macOS or
-  need an administrator (many from the App Store) cannot be removed here; use Finder for those.
+  leftovers stay. Only what carries the app's own bundle ID starts ticked. Quit an app before you remove
+  it. Apps that need an administrator (many from the App Store) or sit in a folder of their own inside Applications
+  cannot be removed here; use Finder for those.
 - Anything an app is still using (DerivedData while Xcode runs, a browser's cache while it is open, Gradle caches while a
   Gradle daemon runs) is locked and left alone.
 - A folder in `~/Library/Caches` is listed only when it is named after an installed app, a bundle ID or a known tool.

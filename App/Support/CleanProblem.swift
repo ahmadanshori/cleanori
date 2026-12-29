@@ -1,3 +1,5 @@
+import Foundation
+
 /// Why a clean could not start, for an alert.
 struct CleanProblem {
     let title: String
@@ -14,4 +16,8 @@ struct CleanReportContext {
     /// A line under the banner's title, for something the report itself does not say (Large Files: files that
     /// changed after the confirmation sheet was shown).
     var note: String?
+    /// The headline tells of something that did not happen, so the banner must not show a checkmark.
+    var isProblem = false
+    /// What is still there although it was meant to go. The banner offers to show it in Finder.
+    var stayed: [URL] = []
 }
