@@ -14,6 +14,17 @@ struct CleanoriApp: App {
         .defaultSize(width: 980, height: 640)
         .windowStyle(.hiddenTitleBar)
 
+        // Stays in front of System Settings, which is where its steps are followed.
+        Window("Full Disk Access", id: FullDiskAccessGuide.windowID) {
+            FullDiskAccessGuide()
+        }
+        .windowLevel(.floating)
+        .windowResizability(.contentSize)
+        .defaultPosition(.topTrailing)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
         // Cleanori > Settings… (⌘,)
         Settings {
             SettingsView()

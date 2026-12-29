@@ -217,8 +217,12 @@ home is refused as outside your home folder.
 - [x] Full Disk Access banner: shown on the Overview only when the Safari container cannot be listed (a scratch home with
   `Library/Containers/com.apple.Safari` set to `chmod 000`); not shown when that folder does not exist (every other
   scratch home). The × hides it until the next launch.
-- [x] "Open Full Disk Access" (Overview, Uninstaller sheet, reports, Duplicates, Settings) opens System Settings at that page,
-  and "Open App Management" (Settings, and the report when macOS refuses to move an app) at that one. Seen in the system log.
+- [x] "Open App Management" (Settings, and the report when macOS refuses to move an app) opens that page: System Settings
+  logs its title. macOS 27.3 dropped the link to Full Disk Access (Apple's release notes, 194595765) and only opens Privacy &
+  Security, so "Turn On Full Disk Access…" also shows the steps in a window that stays in front of System Settings. An
+  earlier check here only looked at the link that was sent, not at the page that showed.
+- [ ] **Owner:** follow the four steps once and check that the names of the buttons are the ones in the guide.
+- [ ] On macOS 27.2 or earlier, the button opens the Full Disk Access page itself (only the link is tested).
 - [x] Scratch home with the Containers and Applications folders made read-only: the report says what is missing and shows the
   button for it. A failure that has nothing to do with permissions shows none (core tests).
 - [ ] **Owner:** on your Mac the banner matches reality. After granting Full Disk Access to Cleanori (see above) and

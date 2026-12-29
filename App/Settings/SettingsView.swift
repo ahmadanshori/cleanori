@@ -76,7 +76,7 @@ struct SettingsView: View {
             } header: {
                 Text("Permissions")
             } footer: {
-                note("Full Disk Access is for exact sizes and for the data of sandboxed apps. App Management is for removing apps. Turn Cleanori on in the list, or add it with +. Full Disk Access counts after you quit and reopen Cleanori.")
+                note("Full Disk Access is for exact sizes and for the data of sandboxed apps. App Management is for removing apps. Full Disk Access counts after you quit and reopen Cleanori.")
             }
         }
         .formStyle(.grouped)
@@ -91,9 +91,7 @@ struct SettingsView: View {
                 if let status {
                     Text(status).foregroundStyle(.secondary)
                 }
-                Button("Open…") { setting.open() }
-                    .accessibilityLabel(setting.openTitle)
-                    .help("Opens System Settings › Privacy & Security › \(setting.name)")
+                PermissionButton(setting: setting, title: "Open…")
             }
         }
     }

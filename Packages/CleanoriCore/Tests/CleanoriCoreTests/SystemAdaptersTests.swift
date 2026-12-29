@@ -432,12 +432,27 @@ func listDevicesHandlesLargeOutputOnBothPipes() async throws {
     #expect(!isNeeded("/Users/other/Library/Containers/com.sample.Editor"))
 }
 
-@Test func everyPermissionOpensItsOwnPage() {
-    let pages = PrivacySetting.allCases.map { "\($0.name): \($0.settingsURL.absoluteString)" }
-    #expect(pages == [
-        "Full Disk Access: x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
-        "App Management: x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles",
-    ])
+private func macOS(_ major: Int, _ minor: Int) -> OperatingSystemVersion {
+    OperatingSystemVersion(majorVersion: major, minorVersion: minor, patchVersion: 0)
+}
+
+@Test(arguments: [macOS(15, 0), macOS(26, 4), macOS(27, 2)])
+func everyPermissionOpensItsOwnPageBefore27_3(version: OperatingSystemVersion) {
+    let old = "x-apple.systempreferences:com.apple.preference.security"
+    #expect(PrivacySetting.fullDiskAccess.settingsURL(on: version).absoluteString == "\(old)?Privacy_AllFiles")
+    #expect(PrivacySetting.appManagement.settingsURL(on: version).absoluteString == "\(old)?Privacy_AppBundles")
+    #expect(PrivacySetting.allCases.allSatisfy { $0.opensItsOwnPage(on: version) })
+}
+
+/// macOS 27.3 does not open the Full Disk Access page for an app any more; the list it is in is as far as a link goes.
+@Test(arguments: [macOS(27, 3), macOS(27, 4), macOS(28, 0)])
+func fullDiskAccessNeedsAGuideFrom27_3(version: OperatingSystemVersion) {
+    #expect(!PrivacySetting.fullDiskAccess.opensItsOwnPage(on: version))
+    #expect(PrivacySetting.fullDiskAccess.settingsURL(on: version).absoluteString
+        == "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles")
+    #expect(PrivacySetting.appManagement.opensItsOwnPage(on: version))
+    #expect(PrivacySetting.appManagement.settingsURL(on: version).absoluteString
+        == "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles")
 }
 
 @Test func fullDiskAccessStatusTellsRefusedFromUnknown() throws {

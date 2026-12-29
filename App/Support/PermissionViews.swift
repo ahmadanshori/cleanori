@@ -2,21 +2,74 @@ import AppKit
 import CleanoriCore
 import SwiftUI
 
-extension PrivacySetting {
-    /// Opens the page of this permission in System Settings.
-    @MainActor func open() { NSWorkspace.shared.open(settingsURL) }
-
-    /// "Open Full Disk Access", the title of every button that goes there.
-    var openTitle: String { "Open \(name)" }
-}
-
-/// "Open Full Disk Access": takes the user straight to the page where a permission is given.
+/// "Open App Management": takes the user to the page where a permission is given. Where macOS only opens the list that page
+/// is in, `FullDiskAccessGuide` comes up beside System Settings and says how to go on.
 struct PermissionButton: View {
     let setting: PrivacySetting
+    /// Replaces "Open App Management", where the name already stands beside the button.
+    var title: String?
+    @Environment(\.openWindow) private var openWindow
+
+    private var fullTitle: String { setting.opensItsOwnPage() ? "Open \(setting.name)" : "Turn On \(setting.name)…" }
 
     var body: some View {
-        Button(setting.openTitle) { setting.open() }
-            .help("Opens System Settings › Privacy & Security › \(setting.name)")
+        Button(title ?? fullTitle) {
+            if !setting.opensItsOwnPage() { openWindow(id: FullDiskAccessGuide.windowID) }
+            NSWorkspace.shared.open(setting.settingsURL())
+        }
+        .accessibilityLabel(fullTitle)
+        .help(
+            setting.opensItsOwnPage()
+                ? "Opens System Settings › Privacy & Security › \(setting.name)"
+                : "Opens Privacy & Security in System Settings, and shows the steps from there"
+        )
+    }
+}
+
+/// The steps to Full Disk Access from the list in Privacy & Security, in a small window that stays in front of System
+/// Settings. The names are the ones macOS 27.3 shows.
+struct FullDiskAccessGuide: View {
+    static let windowID = "full-disk-access-guide"
+
+    private static let steps: [LocalizedStringKey] = [
+        "Click **Full Disk Access** in the list.",
+        "Turn on **Cleanori**. If it is not there, click **+** and choose it in Applications.",
+        "Click **Bypass System Protections**, confirm each line, then **Turn On Full Disk Access**.",
+        "Click **Quit & Reopen**.",
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Turn on Full Disk Access")
+                .font(.system(size: 15, weight: .bold))
+            Text("macOS no longer lets an app open that page itself. From Privacy & Security:")
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 9) {
+                ForEach(Array(Self.steps.enumerated()), id: \.offset) { index, step in
+                    HStack(alignment: .firstTextBaseline, spacing: 9) {
+                        Text("\(index + 1)")
+                            .font(.system(size: 11, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .frame(width: 18, height: 18)
+                            .background(Theme.accent, in: Circle())
+                        Text(step)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            Text("This lets Cleanori read, change and delete all files on this Mac. If you would rather not, click **Choose Folders** in step 3: Cleanori works with those and skips what else macOS protects.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            Button("Open Privacy & Security") {
+                NSWorkspace.shared.open(PrivacySetting.fullDiskAccess.settingsURL())
+            }
+            .controlSize(.small)
+        }
+        .font(.system(size: 12.5))
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(16)
+        .frame(width: 330, alignment: .leading)
     }
 }
 
