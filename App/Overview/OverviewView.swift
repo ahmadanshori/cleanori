@@ -29,7 +29,12 @@ struct OverviewView: View {
                 }
 
                 if model.showsFullDiskAccessBanner {
-                    FullDiskAccessBanner { model.dismissFullDiskAccessBanner() }
+                    PermissionBanner(
+                        setting: .fullDiskAccess,
+                        title: "Full Disk Access gives more accurate results",
+                        detail: "Without it, folders macOS protects are skipped and their sizes are marked ≈.",
+                        dismiss: { model.dismissFullDiskAccessBanner() }
+                    )
                 }
 
                 CapacityCard(capacity: model.capacity, volumeName: model.volumeName)

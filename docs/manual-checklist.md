@@ -217,7 +217,10 @@ home is refused as outside your home folder.
 - [x] Full Disk Access banner: shown on the Overview only when the Safari container cannot be listed (a scratch home with
   `Library/Containers/com.apple.Safari` set to `chmod 000`); not shown when that folder does not exist (every other
   scratch home). The × hides it until the next launch.
-- [x] "Open Settings" opens System Settings at Privacy & Security, Full Disk Access.
+- [x] "Open Full Disk Access" (Overview, Uninstaller sheet, reports, Duplicates, Settings) opens System Settings at that page,
+  and "Open App Management" (Settings, and the report when macOS refuses to move an app) at that one. Seen in the system log.
+- [x] Scratch home with the Containers and Applications folders made read-only: the report says what is missing and shows the
+  button for it. A failure that has nothing to do with permissions shows none (core tests).
 - [ ] **Owner:** on your Mac the banner matches reality. After granting Full Disk Access to Cleanori (see above) and
   restarting the app, the banner is gone and fewer sizes are marked `≈`.
 

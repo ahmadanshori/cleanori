@@ -69,10 +69,41 @@ struct SettingsView: View {
             } footer: {
                 note("Large Files lists files of at least this size. Changing it scans again.")
             }
+
+            Section {
+                permissionRow(.fullDiskAccess, status: fullDiskAccessText)
+                permissionRow(.appManagement, status: nil)
+            } header: {
+                Text("Permissions")
+            } footer: {
+                note("Full Disk Access is for exact sizes and for the data of sandboxed apps. App Management is for removing apps. Turn Cleanori on in the list, or add it with +. Full Disk Access counts after you quit and reopen Cleanori.")
+            }
         }
         .formStyle(.grouped)
         .frame(width: 500)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// A permission, what is known about it, and the button to its page. macOS does not tell whether App Management is on.
+    private func permissionRow(_ setting: PrivacySetting, status: String?) -> some View {
+        LabeledContent(setting.name) {
+            HStack(spacing: 10) {
+                if let status {
+                    Text(status).foregroundStyle(.secondary)
+                }
+                Button("Open…") { setting.open() }
+                    .accessibilityLabel(setting.openTitle)
+                    .help("Opens System Settings › Privacy & Security › \(setting.name)")
+            }
+        }
+    }
+
+    private var fullDiskAccessText: String? {
+        switch model.fullDiskAccess {
+        case .allowed: "On"
+        case .refused: "Off"
+        case .unknown: nil
+        }
     }
 
     /// The small grey text under a section.

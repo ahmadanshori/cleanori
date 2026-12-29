@@ -47,7 +47,7 @@ struct DuplicatesView: View {
         case .scanning(let progress):
             ScanningPage(module: .duplicates, progress: progress) { model.cancelScan() }
         case .results, .cleaning, .report:
-            ResultsPage(model: model) { confirming = model.request }
+            ResultsPage(model: model, hasFullDiskAccess: app.isFullDiskAccessGranted) { confirming = model.request }
         }
     }
 
@@ -60,6 +60,7 @@ struct DuplicatesView: View {
 
 private struct ResultsPage: View {
     let model: DuplicatesModel
+    let hasFullDiskAccess: Bool
     let confirm: () -> Void
 
     private var title: String {
@@ -83,6 +84,14 @@ private struct ResultsPage: View {
                 Button("Rescan") { Task { await model.scan() } }
                     .buttonStyle(BannerButtonStyle())
                     .disabled(model.isCleaning)
+            }
+
+            if model.unreadableFolders > 0, !hasFullDiskAccess {
+                PermissionBanner(
+                    setting: .fullDiskAccess,
+                    title: "Some folders could not be searched",
+                    detail: "Give Cleanori Full Disk Access, then quit and reopen it and scan again."
+                )
             }
 
             if case .report(let report) = model.phase {

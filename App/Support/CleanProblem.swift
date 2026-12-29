@@ -1,3 +1,4 @@
+import CleanoriCore
 import Foundation
 
 /// Why a clean could not start, for an alert.
@@ -20,4 +21,6 @@ struct CleanReportContext {
     var isProblem = false
     /// What is still there although it was meant to go. The banner offers to show it in Finder.
     var stayed: [URL] = []
+    /// The permission that was missing for what failed. The banner offers to open its page in System Settings.
+    var permission: PrivacySetting?
 }

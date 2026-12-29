@@ -66,7 +66,7 @@ struct UninstallSheet: View {
                         .accessibilityHidden(true)
                     Text("What is in Containers and Group Containers may stay: macOS protects it from apps without Full Disk Access. Turn that on first, then quit and reopen Cleanori.")
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("Open Settings") { NSWorkspace.shared.open(FullDiskAccess.settingsURL) }
+                    PermissionButton(setting: .fullDiskAccess)
                         .controlSize(.small)
                 }
                 .font(.system(size: 11.5))

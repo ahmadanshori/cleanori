@@ -432,9 +432,34 @@ func listDevicesHandlesLargeOutputOnBothPipes() async throws {
     #expect(!isNeeded("/Users/other/Library/Containers/com.sample.Editor"))
 }
 
-@Test func fullDiskAccessOpensThePrivacyPane() {
-    #expect(FullDiskAccess.settingsURL.absoluteString
-        == "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
+@Test func everyPermissionOpensItsOwnPage() {
+    let pages = PrivacySetting.allCases.map { "\($0.name): \($0.settingsURL.absoluteString)" }
+    #expect(pages == [
+        "Full Disk Access: x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
+        "App Management: x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles",
+    ])
+}
+
+@Test func fullDiskAccessStatusTellsRefusedFromUnknown() throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    #expect(FullDiskAccess.status(home: home.url) == .unknown)
+    let probe = try home.dir("Library/Containers/com.apple.Safari")
+    #expect(FullDiskAccess.status(home: home.url) == .allowed)
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: probe.path)
+    #expect(FullDiskAccess.status(home: home.url) == .refused)
+}
+
+@Test func aReportNamesThePermissionThatIsMissing() throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    let probe = try home.dir("Library/Containers/com.apple.Safari")
+    let denied = CleanReport(failed: ["a": "no", "b": "no"], permissionDenied: ["a"])
+    // With Full Disk Access something else is in the way, and a button to it would send people the wrong way.
+    #expect(denied.missingPermission(home: home.url) == nil)
+    #expect(denied.missingPermission(home: home.url, app: "a") == .appManagement)
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: probe.path)
+    #expect(denied.missingPermission(home: home.url) == .fullDiskAccess)
+    #expect(denied.missingPermission(home: home.url, app: "b") == .fullDiskAccess)
+    #expect(CleanReport(failed: ["a": "no"]).missingPermission(home: home.url) == nil)
 }
 
 // MARK: - CoreEnvironment.live

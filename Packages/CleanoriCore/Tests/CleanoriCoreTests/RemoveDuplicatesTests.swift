@@ -233,3 +233,22 @@ private struct MeddlingTrasher: Trasher {
     let line = try String(contentsOf: try #require(files.first), encoding: .utf8)
     for part in ["\"ruleID\":\"duplicates\"", "\"action\":\"trash\"", "\"result\":\"ok\"", "\"bytes\":1048576"] { #expect(line.contains(part)) }
 }
+
+/// Only what macOS refused for lack of permission is marked as such, however deep the reason sits in the error.
+@Test(arguments: [
+    (CocoaError(.fileWriteNoPermission) as any Error & Sendable, true),
+    (CocoaError(.fileReadNoPermission), true),
+    (CocoaError(.fileWriteUnknown, userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: Int(EPERM))]), true),
+    (CocoaError(.fileWriteUnknown, userInfo: [NSUnderlyingErrorKey: NSError(domain: NSOSStatusErrorDomain, code: -5000)]), true),
+    (CocoaError(.fileWriteOutOfSpace), false),
+    (FakeFailure(), false),
+])
+func aFailureForLackOfPermissionIsMarked(error: any Error & Sendable, isPermission: Bool) async throws {
+    let f = try Fixture(); defer { f.home.cleanup() }
+    let group = try await f.group("Movies/a", "Downloads/b")
+    let trasher = FakeTrasher(failing: [f.url("Downloads/b")], error: error)
+    let cleaner = Cleaner(env: .test(home: f.home, trasher: trasher), log: CleanLog(directory: f.log, now: { .now }))
+    let report = try await cleaner.removeDuplicates([DuplicateRemoval(group: group, ids: [f.url("Downloads/b").path])])
+    #expect(report.failed.count == 1)
+    #expect(report.permissionDenied == (isPermission ? [f.item("Downloads/b")] : []))
+}

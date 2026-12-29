@@ -281,7 +281,8 @@ final class DeveloperJunkModel {
         reportContext = CleanReportContext(
             names: Dictionary(items.map { ($0.id, $0.displayName) }, uniquingKeysWith: { first, _ in first }),
             freedIsApproximate: cleaned.contains { $0.method != .trash && $0.size.isApproximate },
-            trashedIsApproximate: cleaned.contains { $0.method == .trash && $0.size.isApproximate }
+            trashedIsApproximate: cleaned.contains { $0.method == .trash && $0.size.isApproximate },
+            permission: report.missingPermission(home: env.home)
         )
         phase = .cleaning(done: total, total: total)
         await refresh(rules: Set(items.map(\.ruleID)), env: env)

@@ -32,7 +32,9 @@ If you would rather not do that, build it yourself (see below).
 
 ### Full Disk Access
 
-Give Cleanori Full Disk Access in **System Settings → Privacy & Security → Full Disk Access**, then quit and reopen it.
+Open Cleanori's **Settings** (⌘,) and click **Open…** beside Full Disk Access. It takes you to **System Settings → Privacy &
+Security → Full Disk Access**. Turn Cleanori on there (or add it with +), then quit and reopen it. The same button shows
+up wherever the permission is missing, and there is one for **App Management**, which removing an app may need.
 Without it, macOS asks for each protected folder and some sizes are only estimates (marked `≈`), and the Uninstaller
 cannot move what sandboxed apps keep in `~/Library/Containers` and `Group Containers`; its confirmation says so.
 

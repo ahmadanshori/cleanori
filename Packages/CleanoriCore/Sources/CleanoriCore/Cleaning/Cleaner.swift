@@ -17,6 +17,8 @@ public struct CleanReport: Sendable, Equatable {
     public var skipped: [String: String]
     /// Item ID to the system's error message.
     public var failed: [String: String]
+    /// The IDs in `failed` that macOS refused for lack of permission.
+    public var permissionDenied: Set<String>
     /// The first failure to write a log line, if any. The item it belongs to was still cleaned (or skipped).
     public var logError: String?
 
@@ -26,6 +28,7 @@ public struct CleanReport: Sendable, Equatable {
         simctlBytes: Int64 = 0,
         skipped: [String: String] = [:],
         failed: [String: String] = [:],
+        permissionDenied: Set<String> = [],
         logError: String? = nil
     ) {
         self.deletedBytes = deletedBytes
@@ -33,6 +36,7 @@ public struct CleanReport: Sendable, Equatable {
         self.simctlBytes = simctlBytes
         self.skipped = skipped
         self.failed = failed
+        self.permissionDenied = permissionDenied
         self.logError = logError
     }
 }
@@ -248,8 +252,9 @@ public actor Cleaner {
             report.skipped[item.id] = reason
             write(item, action: "skip", result: "skipped", message: logMessage, into: &report)
             onEvent(.skipped(item, reason: reason))
-        case .failed(let message):
+        case .failed(let message, let isPermission):
             report.failed[item.id] = message
+            if isPermission { report.permissionDenied.insert(item.id) }
             write(item, action: item.method.rawValue, result: "failed", message: message, into: &report)
             onEvent(.failed(item, message: message))
         }
@@ -261,7 +266,23 @@ public actor Cleaner {
         case done
         /// `logMessage` is what goes into the log; it differs from `reason` for `SafetyGuard` denials.
         case skipped(reason: String, logMessage: String)
-        case failed(String)
+        case failed(String, isPermission: Bool)
+
+        static func failure(_ error: any Error) -> Outcome {
+            .failed(error.localizedDescription, isPermission: isPermissionError(error))
+        }
+
+        /// Whether `error`, or one it was made from, says that something is not permitted.
+        private static func isPermissionError(_ error: any Error) -> Bool {
+            let error = error as NSError
+            let codes = switch error.domain {
+            case NSCocoaErrorDomain: [NSFileReadNoPermissionError, NSFileWriteNoPermissionError]
+            case NSPOSIXErrorDomain: [Int(EPERM), Int(EACCES)]
+            case NSOSStatusErrorDomain: [-5000, -54] // afpAccessDenied, permErr
+            default: [Int]()
+            }
+            return codes.contains(error.code) || error.underlyingErrors.contains(where: isPermissionError)
+        }
 
         static func skip(_ reason: String) -> Outcome { .skipped(reason: reason, logMessage: reason) }
     }
@@ -325,9 +346,9 @@ public actor Cleaner {
         } catch let error as CocoaError where error.code == .fileNoSuchFile {
             // Gone as a whole: it vanished since step 2. Still there: only part of it went, which is a failure.
             if let reason = missingReason(at: path) { return .skip(reason) }
-            return .failed(error.localizedDescription)
+            return .failure(error)
         } catch {
-            return .failed(error.localizedDescription)
+            return .failure(error)
         }
     }
 
@@ -357,7 +378,7 @@ public actor Cleaner {
             try await env.simulators.delete(udid: udid)
             return .done
         } catch {
-            return .failed(error.localizedDescription)
+            return .failure(error)
         }
     }
 

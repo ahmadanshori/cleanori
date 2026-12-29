@@ -188,7 +188,8 @@ final class DuplicatesModel {
         let moved = chosen.filter { report.skipped[$0.itemID] == nil && report.failed[$0.itemID] == nil }
         reportContext = CleanReportContext(
             names: Dictionary(chosen.map { ($0.itemID, displayPath(of: $0)) }, uniquingKeysWith: { first, _ in first }),
-            isProblem: moved.isEmpty
+            isProblem: moved.isEmpty,
+            permission: report.missingPermission(home: env.home)
         )
         reportHeadline = moved.isEmpty
             ? "Nothing was moved to Trash"

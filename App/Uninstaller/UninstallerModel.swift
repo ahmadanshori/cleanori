@@ -188,11 +188,14 @@ final class UninstallerModel {
         let size = report.trashedBytes.sizeText(approximate: moved.contains { $0.size.isApproximate })
         reportHeadline = isRemoved
             ? "\(entry.app.displayName) · \(size) moved to Trash" : "\(entry.app.displayName) was not removed"
-        let note: String? = if let appFailure {
-            "\(appFailure) If macOS did not allow it, look under Privacy & Security › App Management in System Settings."
+        let permission = report.missingPermission(home: env.home, app: entry.item.id)
+        let note: String? = if permission == .appManagement {
+            "macOS did not allow it. Turn Cleanori on under App Management, then try again."
+        } else if let appFailure {
+            appFailure
         } else if let appSkip {
             "\(appSkip). Its leftovers were left alone."
-        } else if !leftoversNeedingFullDiskAccess(of: entry).isDisjoint(with: report.failed.keys) {
+        } else if permission == .fullDiskAccess {
             "macOS protects what stayed from apps without Full Disk Access. You can still delete it in Finder."
         } else {
             nil
@@ -202,7 +205,8 @@ final class UninstallerModel {
             note: note,
             isProblem: !isRemoved,
             // The app's row is gone after this, so this is where to get at what could not be moved.
-            stayed: isRemoved ? stayed.map(\.url).filter { (try? $0.checkResourceIsReachable()) == true } : []
+            stayed: isRemoved ? stayed.map(\.url).filter { (try? $0.checkResourceIsReachable()) == true } : [],
+            permission: permission
         )
         if isRemoved { entries?.removeAll { $0.id == entry.id } }
         phase = .report(report)

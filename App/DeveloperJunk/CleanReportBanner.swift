@@ -64,6 +64,10 @@ struct CleanReportBanner: View {
                                 .buttonStyle(.link)
                                 .font(.system(size: 11.5))
                         }
+                        if let permission = context.permission {
+                            PermissionButton(setting: permission)
+                                .controlSize(.small)
+                        }
                     }
                     if showsDetails {
                         details

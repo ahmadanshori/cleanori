@@ -436,7 +436,8 @@ final class LargeFilesModel {
         }
         reportContext = CleanReportContext(
             names: names,
-            note: changed.isEmpty ? nil : (changed.count == 1 ? "1 file changed and was skipped" : "\(changed.count) files changed and were skipped")
+            note: changed.isEmpty ? nil : (changed.count == 1 ? "1 file changed and was skipped" : "\(changed.count) files changed and were skipped"),
+            permission: report.missingPermission(home: env.home)
         )
         reportHeadline = moved == 0
             ? "Nothing was moved to Trash"

@@ -20,9 +20,10 @@ final class AppModel {
     private(set) var volumeName = "Startup disk"
     private(set) var isScanningAll = false
 
+    private(set) var fullDiskAccess = FullDiskAccess.Status.unknown
     /// `false` when macOS refused the Full Disk Access probe (spec §6.3). Only a permission error counts, so a Mac
     /// where the probe folder is missing never shows the banner (ruling R32).
-    private(set) var isFullDiskAccessGranted = true
+    var isFullDiskAccessGranted: Bool { fullDiskAccess != .refused }
     /// The banner was dismissed in this session. It is not remembered: it comes back at the next launch while access
     /// is still missing, which is the only place the owner is reminded that sizes are approximate.
     private(set) var isFullDiskAccessBannerDismissed = false
@@ -52,7 +53,7 @@ final class AppModel {
     /// System Settings and switching back takes the banner away without a relaunch (when macOS lets the running
     /// app see the change).
     func refreshFullDiskAccess() {
-        isFullDiskAccessGranted = FullDiskAccess.isGranted(home: settings.home)
+        fullDiskAccess = FullDiskAccess.status(home: settings.home)
     }
 
     func dismissFullDiskAccessBanner() {
