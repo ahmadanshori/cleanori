@@ -9,15 +9,15 @@ How to read it:
 - `[ ]` still needs you, on your Mac. Items marked **owner** need a person at the screen, or must use your real home
   folder.
 
-The installed app is `~/Applications/Cleanori.app` (Release build, ad-hoc signed). A Release build ignores
+The installed app is `/Applications/Cleanori.app` (Release build, signed with "Cleanori Local Signing"). A Release build ignores
 `CLEANORI_HOME`, so it always works on the real home folder.
 
 ## Before any scan of your real home
 
 - [ ] **Owner:** give Cleanori Full Disk Access. Open System Settings, Privacy & Security, Full Disk Access, press +, add
-  `~/Applications/Cleanori.app`, switch it on, then quit and start Cleanori again.
-  - The app is signed ad hoc, so macOS may treat every rebuilt and reinstalled copy as a new app. Repeat the grant (remove
-    the old entry, add the app again) after each rebuild and reinstall.
+  `/Applications/Cleanori.app`, switch it on, then quit and start Cleanori again.
+  - Updates keep the grant, because every release is signed with the same certificate. A build signed ad hoc loses it:
+    then remove the old entry and add the app again.
   - Without it macOS asks once for each protected folder (Music, Photos, Documents, Desktop, Downloads, and so on) while
     a scan runs, and the scan waits for the answer. "Don't Allow" is safe: that folder is then skipped and the sizes
     above it are marked `≈`.
