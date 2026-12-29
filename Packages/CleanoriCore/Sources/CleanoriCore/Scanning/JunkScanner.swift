@@ -108,7 +108,7 @@ public struct JunkScanner: Sendable {
         }
         guard !discovered.isEmpty else { return [] }
 
-        let lock = rule.locks.lazy.compactMap { $0.evaluate(env.processes) }.first
+        let ruleLock = rule.locks.lazy.compactMap { $0.evaluate(env.processes) }.first
         var items: [ScanItem] = []
         items.reserveCapacity(discovered.count)
         for found in discovered {
@@ -123,6 +123,7 @@ public struct JunkScanner: Sendable {
             } catch {
                 size = SizeResult(bytes: 0, fileCount: 0, isApproximate: true)
             }
+            let lock = ruleLock ?? found.locks.lazy.compactMap { $0.evaluate(env.processes) }.first
             items.append(ScanItem(
                 ruleID: rule.id,
                 url: found.url,
@@ -134,7 +135,8 @@ public struct JunkScanner: Sendable {
                 isSelectedByDefault: lock == nil && isSelectedByDefault(found, rule: rule, now: run.now),
                 lock: lock,
                 badges: found.badges,
-                simulatorUDID: found.simulatorUDID
+                simulatorUDID: found.simulatorUDID,
+                locks: found.locks
             ))
         }
         return items

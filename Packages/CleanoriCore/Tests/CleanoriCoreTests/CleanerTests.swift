@@ -250,6 +250,51 @@ private struct Unreachable: Error {}
     #expect(line.message == "Xcode is running")
 }
 
+@Test(arguments: [CleanMethod.delete, .trash])
+func itemLockThatAppearsAfterTheScanSkipsTheItem(method: CleanMethod) async throws {
+    let s = try Sandbox(); defer { s.cleanup() }
+    let a = try s.home.dir("Library/Caches/A")
+    let b = try s.home.dir("Library/Caches/B")
+    let mixed = testRule("test.mixed", method: method) { _ in
+        [
+            DiscoveredItem(url: a, displayName: "A", locks: [.xcode]),
+            DiscoveredItem(url: b, displayName: "B"),
+        ]
+    }
+    let found = try await JunkScanner(env: s.env(), rules: [mixed]).scan().groups.flatMap(\.items)
+    let itemA = try item(found, rule: "test.mixed", named: "A")
+    let itemB = try item(found, rule: "test.mixed", named: "B")
+    #expect(itemA.lock == nil)
+    let trasher = FakeTrasher()
+
+    // Xcode was started between the scan and the clean.
+    let report = try await Cleaner(env: s.env(processes: xcodeRunning, trasher: trasher), rules: [mixed], log: s.log)
+        .clean([itemA, itemB])
+
+    #expect(report.skipped == [itemA.id: "Xcode is running"])
+    #expect(report.failed.isEmpty)
+    #expect(exists(a))
+    if method == .delete { #expect(!exists(b)) } else { #expect(trasher.trashed == [b]) }
+}
+
+@Test func itemLockThatAppearsWhileTheRuleIsRecheckedSkipsTheItem() async throws {
+    let s = try Sandbox(); defer { s.cleanup() }
+    let a = try s.home.dir("Library/Caches/A")
+    let processes = SwitchableProcesses()
+    let startsXcode = testRule("test.startsXcode") { _ in
+        processes.start("com.apple.dt.Xcode")
+        return [DiscoveredItem(url: a, displayName: "A", locks: [.xcode])]
+    }
+    let itemA = ScanItem(
+        ruleID: "test.startsXcode", url: a, displayName: "A", size: .zero, method: .delete, locks: [.xcode]
+    )
+
+    let report = try await Cleaner(env: s.env(processes: processes), rules: [startsXcode], log: s.log).clean([itemA])
+
+    #expect(report.skipped == [itemA.id: "Xcode is running"])
+    #expect(exists(a))
+}
+
 @Test func reevaluatesLocksInsteadOfTrustingTheScan() async throws {
     let s = try Sandbox(); defer { s.cleanup() }
     try s.home.file("\(derivedData)/A/Build/out.bin")

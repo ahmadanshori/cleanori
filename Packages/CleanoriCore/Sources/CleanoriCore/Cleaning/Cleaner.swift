@@ -52,14 +52,14 @@ public enum CleanerError: Error, Equatable {
 /// 1. The path is a plain absolute file path: no `..` (the kernel resolves `..` after following links, while
 ///    `SafetyGuard` judges it as text) and no NUL (C APIs would stop reading there).
 /// 2. Something still exists at the path (`lstat`); if not, `"No longer exists"`, which is not an error.
-/// 3. The item's rule is known and uses the item's method, and none of the rule's locks hold right now (the
-///    lock found by the scan is not trusted). Only Large Files (`largeFiles`, `.trash`) needs no rule, and has
+/// 3. The item's rule is known and uses the item's method, and none of the rule's or the item's own locks hold
+///    right now (the lock found by the scan is not trusted). Only Large Files (`largeFiles`, `.trash`) needs no rule, and has
 ///    no locks.
 /// 4. `.simctl`: a well-formed simulator UDID that the rule's `discover`, run again, still lists; the locks
 ///    once more; then `SimulatorControl.delete(udid:)`. The path rules below do not apply, since nothing is
 ///    removed by path.
 /// 5. `.delete`: the rule's `discover`, run again, still finds exactly this path.
-/// 6. `.delete`, `.trash`: the rule's locks once more, since one may have appeared while `discover` ran.
+/// 6. `.delete`, `.trash`: the locks once more, since one may have appeared while `discover` ran.
 /// 7. `.delete`, `.trash`: no folder between home and the item is a symbolic link (`lstat` on each).
 /// 8. `SafetyGuard.check` allows exactly this URL, which is then removed (`FileManager.removeItem`) or moved
 ///    to the Trash (`Trasher.trash`). Nothing is awaited between this check and the action.
@@ -159,7 +159,7 @@ public actor Cleaner {
         let rule = rules.first { $0.id == item.ruleID }
         if let rule {
             guard rule.method == item.method else { return .skip("Clean method does not match its rule") }
-            if let lock = currentLock(of: rule) { return .skip(lock.label) }
+            if let lock = currentLock(on: item, rule: rule) { return .skip(lock.label) }
         } else if !(item.method == .trash && item.ruleID == Self.largeFilesRuleID) {
             return .skip("Unknown rule")
         }
@@ -180,7 +180,7 @@ public actor Cleaner {
             }
 
             // 6. Locks again: one may have appeared while `discover` ran.
-            if let rule, let lock = currentLock(of: rule) { return .skip(lock.label) }
+            if let rule, let lock = currentLock(on: item, rule: rule) { return .skip(lock.label) }
 
             // 7. Every folder from home down to the item's parent is a real folder.
             if let reason = linkedAncestorReason(for: path) { return .skip(reason) }
@@ -215,7 +215,7 @@ public actor Cleaner {
             return .skip("Could not re-check rule")
         }
         guard udids.contains(udid) else { return .skip("Not found by a cleanup rule") }
-        if let lock = currentLock(of: rule) { return .skip(lock.label) } // may have appeared during `discover`
+        if let lock = currentLock(on: item, rule: rule) { return .skip(lock.label) } // may have appeared during `discover`
         do {
             try await env.simulators.delete(udid: udid)
             return .done
@@ -226,9 +226,10 @@ public actor Cleaner {
 
     // MARK: - Checks
 
-    private func currentLock(of rule: CleanupRule) -> LockReason? {
+    /// What locks `item` right now: one of its rule's locks, or one of its own.
+    private func currentLock(on item: ScanItem, rule: CleanupRule) -> LockReason? {
         let processes = env.processes
-        return rule.locks.lazy.compactMap { $0.evaluate(processes) }.first
+        return (rule.locks + item.locks).lazy.compactMap { $0.evaluate(processes) }.first
     }
 
     /// `"No longer exists"` when nothing is at `path` (not even a link), another reason when `lstat` fails for

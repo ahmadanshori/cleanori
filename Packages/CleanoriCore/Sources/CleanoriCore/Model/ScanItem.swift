@@ -24,6 +24,9 @@ public struct ScanItem: Sendable, Identifiable, Equatable {
     public var badges: [Badge]
     /// Set for `.simctl` items; the device to pass to `SimulatorControl.delete(udid:)`.
     public var simulatorUDID: String?
+    /// What locks this item alone, on top of its rule's locks. `lock` says what held during the scan; `Cleaner`
+    /// evaluates these again right before it acts.
+    public var locks: [LockCondition]
 
     public var id: String { "\(ruleID)|\(url.path)" }
 
@@ -38,7 +41,8 @@ public struct ScanItem: Sendable, Identifiable, Equatable {
         isSelectedByDefault: Bool = false,
         lock: LockReason? = nil,
         badges: [Badge] = [],
-        simulatorUDID: String? = nil
+        simulatorUDID: String? = nil,
+        locks: [LockCondition] = []
     ) {
         self.ruleID = ruleID
         self.url = url
@@ -51,5 +55,6 @@ public struct ScanItem: Sendable, Identifiable, Equatable {
         self.lock = lock
         self.badges = badges
         self.simulatorUDID = simulatorUDID
+        self.locks = locks
     }
 }

@@ -88,6 +88,8 @@ public struct DiscoveredItem: Sendable {
     public var badges: [Badge]
     public var simulatorUDID: String?
     public var isUnavailable: Bool
+    /// What locks this item alone, on top of its rule's locks (the app a cache folder belongs to).
+    public var locks: [LockCondition]
 
     public init(
         url: URL,
@@ -96,7 +98,8 @@ public struct DiscoveredItem: Sendable {
         lastActivity: Date? = nil,
         badges: [Badge] = [],
         simulatorUDID: String? = nil,
-        isUnavailable: Bool = false
+        isUnavailable: Bool = false,
+        locks: [LockCondition] = []
     ) {
         self.url = url
         self.displayName = displayName
@@ -105,6 +108,7 @@ public struct DiscoveredItem: Sendable {
         self.badges = badges
         self.simulatorUDID = simulatorUDID
         self.isUnavailable = isUnavailable
+        self.locks = locks
     }
 }
 

@@ -499,3 +499,28 @@ private final class Flag: Sendable {
     _ = try await scanner.scan { progress in reports.withLock { $0.append(progress.itemsScanned) } }
     #expect(reports.withLock { $0 } == [2_000, 4_000])
 }
+
+// MARK: - Locks of single items
+
+@Test func itemLockHoldsOnlyItsOwnItem() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    let a = try home.dir("Library/Caches/A")
+    let b = try home.dir("Library/Caches/B")
+    let mixed = rule("test.mixed") { _ in
+        [
+            DiscoveredItem(url: a, displayName: "A", locks: [.xcode]),
+            DiscoveredItem(url: b, displayName: "B"),
+        ]
+    }
+    let xcodeRunning = FakeProcessInspector(bundleIDs: ["com.apple.dt.Xcode"])
+
+    let result = try await JunkScanner(env: .test(home: home, processes: xcodeRunning), rules: [mixed]).scan()
+
+    let found = items(of: .toolCaches, in: result)
+    let itemA = try #require(found.first { $0.displayName == "A" })
+    let itemB = try #require(found.first { $0.displayName == "B" })
+    #expect(itemA.lock == .appRunning(name: "Xcode"))
+    #expect(!itemA.isSelectedByDefault)
+    #expect(itemB.lock == nil)
+    #expect(itemB.isSelectedByDefault)
+}
