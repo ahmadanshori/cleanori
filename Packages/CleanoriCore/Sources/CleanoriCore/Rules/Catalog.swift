@@ -11,17 +11,30 @@ public enum Catalog {
     /// Folders that Developer Junk manages. The Large Files and Disk Map screens lock items inside them
     /// (`LockReason.managedByDeveloperJunk`) so one folder is never offered for cleaning in two places.
     public static func managedRoots(home: URL) -> [URL] {
-        [".android", ".gradle", ".npm", ".bun/install/cache", "Library/pnpm"].map {
+        [
+            ".android", ".gradle", ".npm", ".bun/install/cache", "Library/pnpm",
+            ".cargo/registry", ".cargo/git", "go/pkg/mod", ".cache/huggingface/hub",
+        ].map {
             home.appending(path: $0, directoryHint: .isDirectory)
         }
     }
 
-    /// Folders inside a project that Developer Junk manages (`build.android`, `build.ios`, `build.pods` and
-    /// `build.web`), relative to the project. Large Files locks a file in one of them anywhere below a project root.
+    /// Folders inside a project that Developer Junk manages (`build.android`, `build.ios`, `build.pods`, `build.web`,
+    /// `build.swift` and part of `build.flutter`), relative to the project. Large Files locks a file in one of them anywhere below a project root.
     /// (`node_modules`, which `node.modules` manages, is never entered by Large Files at all.)
     public static let managedProjectFolders: [String] = [
-        "android/app/build", "android/.gradle", "ios/build", "ios/Pods", ".next", ".expo",
+        "android/app/build", "android/.gradle", "ios/build", "ios/Pods", ".next", ".expo", ".build", ".dart_tool",
     ]
+
+    /// Whether Developer Junk manages the folder `name` of `project` although that name alone is too common to tell:
+    /// `target` of a Cargo project (`build.rust`) and `build` of a Flutter one (`build.flutter`).
+    static func isManagedBuildFolder(_ name: String, of project: URL) -> Bool {
+        switch name {
+        case "target": ProjectDiscovery.hasCargoTarget(project)
+        case "build": ProjectDiscovery.hasPubspec(project)
+        default: false
+        }
+    }
 
     /// The help text for the rules with these IDs (the rules of one table group), one line per distinct
     /// `regenerateHint`, in catalog order. When the rules have more than one hint, each line starts with the titles

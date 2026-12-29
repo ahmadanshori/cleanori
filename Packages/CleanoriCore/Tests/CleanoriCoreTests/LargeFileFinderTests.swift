@@ -345,6 +345,33 @@ private func setAccessDate(_ date: Date, of url: URL) throws {
     for rel in free { #expect(locks[rel] == .some(nil), "\(rel)") }
 }
 
+@Test func largeFilesInNewBuildFoldersAreLocked() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.file("Developer/r/Cargo.toml", bytes: 16)
+    try home.file("Developer/r/target/CACHEDIR.TAG", bytes: 16)
+    try home.file("Developer/f/pubspec.yaml", bytes: 16)
+    try home.file("Developer/s/Package.swift", bytes: 16)
+    let managed = [
+        "Developer/r/target/release/r.bin",
+        "Developer/f/build/app/outputs/app.apk",
+        "Developer/f/.dart_tool/flutter_build/x.bin",
+        "Developer/s/.build/debug/s.bin",
+        ".cache/huggingface/hub/models--a--b/blobs/model.bin",
+        "go/pkg/mod/cache/download/x.zip",
+    ]
+    for rel in managed { try home.file(rel, bytes: 2 << 20) }
+    // Common names, with no Cargo or Flutter project around them.
+    let free = ["Developer/other/target/plan.mov", "Developer/other/build/render.mov"]
+    for rel in free { try home.file(rel, bytes: 2 << 20) }
+
+    let files = try await makeFinder(in: home).find(minBytes: 1 << 20)
+
+    let locks = Dictionary(uniqueKeysWithValues: zip(relativePaths(files, in: home), files.map(\.lock)))
+    #expect(locks.count == managed.count + free.count)
+    for rel in managed { #expect(locks[rel] == .some(.managedByDeveloperJunk), "\(rel)") }
+    for rel in free { #expect(locks[rel] == .some(nil), "\(rel)") }
+}
+
 @Test func projectBuildFoldersAreLockedUnderEveryProjectRoot() async throws {
     let home = try TempHome(); defer { home.cleanup() }
     try home.file("Work/site/.next/trace.bin", bytes: 2 << 20)

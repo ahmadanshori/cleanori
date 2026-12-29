@@ -35,8 +35,8 @@ public struct LargeFile: Sendable, Identifiable {
 ///   Its content is never listed.
 /// - Symbolic links are neither listed nor followed.
 /// - A file in a folder that Developer Junk manages is listed, locked: one of `Catalog.managedRoots`, or a
-///   project's build folder (`Catalog.managedProjectFolders`, such as `android/app/build` or `.next`) anywhere
-///   below a project root.
+///   project's build folder (`Catalog.managedProjectFolders`, such as `android/app/build` or `.next`, and
+///   `Catalog.isManagedBuildFolder`) anywhere below a project root.
 /// - So is anything `SafetyGuard` would refuse to move to the Trash (a package in `~/Pictures`, a folder in
 ///   `~/Documents`), so the user sees why up front rather than a failure when cleaning. A plain file in
 ///   `~/Documents` or `~/Desktop` is allowed, and listed unlocked.
@@ -228,9 +228,13 @@ public struct LargeFileFinder: Sendable {
         return env.projectRoots.map(Self.components(of:)).contains { root in
             guard folders.starts(with: root) else { return false }
             let below = Array(folders.dropFirst(root.count))
-            return Self.projectBuildFolders.contains { pattern in
+            let hasManagedName = Self.projectBuildFolders.contains { pattern in
                 below.count >= pattern.count
                     && (0...(below.count - pattern.count)).contains { below[$0..<($0 + pattern.count)].elementsEqual(pattern) }
+            }
+            return hasManagedName || below.indices.contains { index in
+                let project = "/" + (root + below[..<index]).joined(separator: "/")
+                return Catalog.isManagedBuildFolder(below[index], of: URL(filePath: project, directoryHint: .isDirectory))
             }
         }
     }

@@ -345,7 +345,11 @@ private func names(_ items: [DiscoveredItem]) -> [String] {
 @Test func managedRootsAreTheDeveloperJunkFolders() throws {
     let home = try TempHome(); defer { home.cleanup() }
     let roots = Catalog.managedRoots(home: home.url).map(\.path)
-    #expect(roots == [".android", ".gradle", ".npm", ".bun/install/cache", "Library/pnpm"].map {
+    let expected = [
+        ".android", ".gradle", ".npm", ".bun/install/cache", "Library/pnpm",
+        ".cargo/registry", ".cargo/git", "go/pkg/mod", ".cache/huggingface/hub",
+    ]
+    #expect(roots == expected.map {
         home.url.appending(path: $0, directoryHint: .isDirectory).path
     })
 }

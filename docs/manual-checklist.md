@@ -56,6 +56,15 @@ home is refused as outside your home folder.
   listed. Other hidden folders, such as `.worktrees`, still are.
 - [x] An open group starts with a grey line saying how its items come back (under node_modules: "Restored by running
   npm, pnpm, yarn or bun install in the project").
+- [x] Rust target, Flutter builds, Swift .build, Browser & Electron caches, App caches and AI models are listed, and
+  Cargo and Go under Package caches. A Rust project worked on yesterday is marked "active" and not ticked, one from 200
+  days ago is ticked, and the browser, app and AI groups start unticked. (The screen drawn to an image, not clicked.)
+- [x] Cleaning all of those on the scratch home, run through `Cleaner` rather than the Clean button: sources, `Cargo.toml`,
+  the Hugging Face `token`, VS Code's `User` folder, `GeoServices` and a `target` outside a Cargo project were left alone;
+  the read-only Go modules were deleted; app caches and models went to `<scratch>/.Trash`; the log has 16 lines.
+- [ ] **Owner:** open a browser or an Electron app and press Rescan: its caches say "<app> is running" and cannot be
+  ticked.
+- [ ] **Owner:** move one app cache to the Trash, start that app, and check that it works before emptying the Trash.
 - [ ] Hover a group row and an item row: the tooltip has the same help text (an item's comes after its path). Open
   Package caches, Xcode Archives, iOS Simulators and Android emulators and read their lines: pnpm says the store may
   free much less than shown, Archives say they cannot be rebuilt, simulators and emulators say their apps and data are

@@ -3,9 +3,10 @@
 A small macOS cleaner for developers. Cleanori finds caches and builds that tools can regenerate, big files you have
 not opened in a while, and shows where your disk space goes.
 
-- **Developer Junk**: Xcode DerivedData, `node_modules`, npm / pnpm / Yarn / Bun caches, Gradle caches and old
-  wrappers, project builds (Android, iOS, `.next`, `.expo`), CocoaPods, Homebrew and other tool caches, unavailable
-  iOS simulators, and (unticked by default) old SDKs, DeviceSupport, Archives and Android emulators.
+- **Developer Junk**: Xcode DerivedData, `node_modules`, npm / pnpm / Yarn / Bun / Cargo / Go caches, Gradle caches and
+  old wrappers, project builds (Android, iOS, `.next`, `.expo`, Rust `target`, Flutter, Swift `.build`), CocoaPods,
+  Homebrew and other tool caches, unavailable iOS simulators, and (unticked by default) browser, Electron and app
+  caches, Hugging Face models, old SDKs, DeviceSupport, Archives and Android emulators.
 - **Large Files**: files of 100 MB or more in your home folder, oldest-opened first. Nothing is ticked until you choose.
 - **Disk Map**: the biggest folders as bubbles; click one to look inside. It only shows sizes.
 
@@ -35,10 +36,11 @@ Without it, macOS asks for each protected folder and some sizes are only estimat
 
 - Only what its built-in catalog finds inside your home folder, and only after you confirm the list.
 - Caches and builds that tools download or rebuild on their own are deleted permanently. Unavailable simulators are
-  deleted with `xcrun simctl`. Things that cannot be rebuilt (Archives, SDKs, Android emulators) and every Large File
-  go to the Trash.
-- Anything an app is still using (DerivedData while Xcode runs, Gradle caches while a Gradle daemon runs) is locked and
-  left alone.
+  deleted with `xcrun simctl`. Things that cannot be rebuilt or may not be (Archives, SDKs, Android emulators, app
+  caches, Hugging Face models) and every Large File go to the Trash.
+- Anything an app is still using (DerivedData while Xcode runs, a browser's cache while it is open, Gradle caches while a
+  Gradle daemon runs) is locked and left alone.
+- A cache folder that cannot be tied to an installed app or a known tool is not listed.
 - Every action is written to `~/Library/Logs/Cleanori/clean-YYYY-MM-DD.jsonl`.
 
 Look over the list before you press **Clean**. Cleanori comes with no warranty (see the license).
