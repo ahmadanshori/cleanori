@@ -37,8 +37,10 @@ struct SettingsView: View {
                 folderList(settings.projectRoots)
                 HStack(spacing: 8) {
                     Button("Add…") { addFolders() }
+                        .buttonStyle(OutlineButtonStyle())
                         .disabled(isChoosingFolders)
                     Button("Remove") { removeSelectedFolders() }
+                        .buttonStyle(OutlineButtonStyle())
                         .disabled(selectedFolders.isEmpty)
                     Spacer()
                 }

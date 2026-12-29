@@ -17,6 +17,7 @@ struct PermissionButton: View {
             if !setting.opensItsOwnPage() { openWindow(id: FullDiskAccessGuide.windowID) }
             NSWorkspace.shared.open(setting.settingsURL())
         }
+        .buttonStyle(OutlineButtonStyle())
         .accessibilityLabel(fullTitle)
         .help(
             setting.opensItsOwnPage()
@@ -64,6 +65,7 @@ struct FullDiskAccessGuide: View {
             Button("Open Privacy & Security") {
                 NSWorkspace.shared.open(PrivacySetting.fullDiskAccess.settingsURL())
             }
+            .buttonStyle(OutlineButtonStyle())
             .controlSize(.small)
         }
         .font(.system(size: 12.5))

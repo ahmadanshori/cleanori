@@ -26,6 +26,7 @@ struct StartPage: View {
                 .padding(.top, 4)
             if let secondary {
                 Button(secondary.title, action: secondary.action)
+                    .buttonStyle(OutlineButtonStyle())
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -59,6 +60,7 @@ struct ScanningPage: View {
                 .frame(maxWidth: 520)
                 .opacity(progress.currentPath.isEmpty ? 0 : 1)
             Button("Cancel", action: cancel)
+                .buttonStyle(OutlineButtonStyle())
                 .padding(.top, 6)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -91,6 +93,7 @@ struct CleaningPage: View {
                 .foregroundStyle(.secondary)
             if let cancel {
                 Button("Cancel", action: cancel)
+                    .buttonStyle(OutlineButtonStyle())
                     .padding(.top, 6)
             }
         }

@@ -82,6 +82,7 @@ struct UninstallSheet: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancel", action: onCancel)
+                    .buttonStyle(OutlineButtonStyle())
                     .keyboardShortcut(.defaultAction)
                 Button("Move to Trash", role: .destructive) { onConfirm(chosen) }
                     .buttonStyle(PrimaryButtonStyle(gradient: Theme.uninstallerPrimaryGradient))

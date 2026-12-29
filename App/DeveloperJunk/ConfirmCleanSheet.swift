@@ -86,6 +86,7 @@ struct ConfirmCleanSheet: View {
             HStack(spacing: 10) {
                 Spacer()
                 Button("Cancel", action: onCancel)
+                    .buttonStyle(OutlineButtonStyle())
                     .keyboardShortcut(.defaultAction)
                 Button(confirmTitle, role: .destructive, action: onConfirm)
                     .buttonStyle(PrimaryButtonStyle(gradient: confirmGradient))
