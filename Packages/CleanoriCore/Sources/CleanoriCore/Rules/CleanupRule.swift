@@ -59,6 +59,11 @@ public enum LockCondition: Sendable, Equatable {
     public static let emulator = LockCondition.processRunning(
         executable: "qemu-system-aarch64", argumentContains: nil, name: "Android emulator"
     )
+    public static let cargo = LockCondition.processRunning(executable: "cargo", argumentContains: nil, name: "Cargo")
+    public static let go = LockCondition.processRunning(executable: "go", argumentContains: nil, name: "Go")
+    public static let swiftBuild = LockCondition.processRunning(
+        executable: "swift-build", argumentContains: nil, name: "Swift build"
+    )
 
     /// The reason to lock an item right now, or `nil` when the condition does not hold.
     public func evaluate(_ p: any ProcessInspector) -> LockReason? {
@@ -120,6 +125,9 @@ public struct CleanupRule: Sendable, Identifiable {
     public let method: CleanMethod
     public let defaultSelection: DefaultSelection
     public let locks: [LockCondition]
+    /// The tool stores its folders read-only (Go's module cache), so `Cleaner` makes the folders inside an item
+    /// writable when that is what keeps it from deleting the item.
+    public let unlocksReadOnlyFolders: Bool
     public let regenerateHint: String
     /// Finds the items of this rule on disk. `Cleaner` calls it again to revalidate before removing anything.
     public let discover: @Sendable (CoreEnvironment) async throws -> [DiscoveredItem]
@@ -131,6 +139,7 @@ public struct CleanupRule: Sendable, Identifiable {
         method: CleanMethod,
         defaultSelection: DefaultSelection,
         locks: [LockCondition] = [],
+        unlocksReadOnlyFolders: Bool = false,
         regenerateHint: String,
         discover: @escaping @Sendable (CoreEnvironment) async throws -> [DiscoveredItem]
     ) {
@@ -140,6 +149,7 @@ public struct CleanupRule: Sendable, Identifiable {
         self.method = method
         self.defaultSelection = defaultSelection
         self.locks = locks
+        self.unlocksReadOnlyFolders = unlocksReadOnlyFolders
         self.regenerateHint = regenerateHint
         self.discover = discover
     }

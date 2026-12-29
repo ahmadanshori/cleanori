@@ -62,7 +62,8 @@ public enum CleanerError: Error, Equatable {
 /// 6. `.delete`, `.trash`: the locks once more, since one may have appeared while `discover` ran.
 /// 7. `.delete`, `.trash`: no folder between home and the item is a symbolic link (`lstat` on each).
 /// 8. `SafetyGuard.check` allows exactly this URL, which is then removed (`FileManager.removeItem`) or moved
-///    to the Trash (`Trasher.trash`). Nothing is awaited between this check and the action.
+///    to the Trash (`Trasher.trash`). Nothing is awaited between this check and the action. A rule may ask for
+///    read-only folders inside its items to be made writable when they keep `removeItem` from finishing.
 ///
 /// A rule's `discover` runs at most once per clean; when it throws, every item of that rule that needs it is
 /// skipped with `"Could not re-check rule"`. Each item ends up in the log as one line. One item failing never
@@ -191,7 +192,7 @@ public actor Cleaner {
             }
             do {
                 if item.method == .delete {
-                    try FileManager.default.removeItem(at: url)
+                    try Self.remove(url, unlockingFolders: rule?.unlocksReadOnlyFolders ?? false)
                 } else {
                     try env.trasher.trash(url)
                 }
@@ -221,6 +222,32 @@ public actor Cleaner {
             return .done
         } catch {
             return .failed(error.localizedDescription)
+        }
+    }
+
+    // MARK: - Deleting
+
+    /// Deletes the item at `url`. With `unlockingFolders`, a deletion that fails for lack of permission is tried once
+    /// more after the folders of the item have been made writable for their owner.
+    private static func remove(_ url: URL, unlockingFolders: Bool) throws {
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch let error as CocoaError where unlockingFolders && error.code == .fileWriteNoPermission {
+            makeFoldersWritable(at: url.path)
+            try FileManager.default.removeItem(at: url)
+        }
+    }
+
+    /// Gives the owner `rwx` on the folder at `path` and every folder below it, parents first. Links are neither
+    /// followed nor changed. What cannot be changed is left as it is: the deletion that follows reports it.
+    private static func makeFoldersWritable(at path: String) {
+        var info = stat()
+        guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return }
+        if info.st_mode & S_IRWXU != S_IRWXU {
+            fchmodat(AT_FDCWD, path, (info.st_mode & 0o7777) | S_IRWXU, AT_SYMLINK_NOFOLLOW)
+        }
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? [] {
+            makeFoldersWritable(at: path + "/" + name)
         }
     }
 

@@ -202,6 +202,66 @@ private struct Unreachable: Error {}
     ]))
 }
 
+// MARK: - Read-only folders
+
+private func setMode(_ mode: Int, _ url: URL) throws {
+    try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)
+}
+
+private func mode(of url: URL) throws -> Int? {
+    try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
+}
+
+/// `go/pkg/mod` as Go leaves it: files and folders of a module are read-only.
+private func makeGoModule(in s: Sandbox) throws {
+    let file = try s.home.file("go/pkg/mod/a@v1/sub/f.go")
+    try setMode(0o444, file)
+    try setMode(0o555, s.url("go/pkg/mod/a@v1/sub"))
+    try setMode(0o555, s.url("go/pkg/mod/a@v1"))
+}
+
+@Test func deletesReadOnlyGoModules() async throws {
+    let s = try Sandbox(); defer { s.cleanup() }
+    try makeGoModule(in: s)
+    let mod = try item(try await s.scan(), rule: "cache.go", named: "go/pkg/mod")
+
+    let report = try await Cleaner(env: s.env(), log: s.log).clean([mod])
+
+    #expect(!exists(mod.url))
+    #expect(exists(s.url("go/pkg")))
+    #expect(report == CleanReport(deletedBytes: mod.size.bytes))
+}
+
+@Test func unlockingNeverFollowsALink() async throws {
+    let s = try Sandbox(); defer { s.cleanup() }
+    let keep = try s.home.file("Elsewhere/keep.txt", bytes: 16)
+    let elsewhere = s.url("Elsewhere")
+    try s.home.symlink("go/pkg/mod/a@v1/link", to: elsewhere)
+    try makeGoModule(in: s)
+    try setMode(0o555, elsewhere)
+    let mod = try item(try await s.scan(), rule: "cache.go", named: "go/pkg/mod")
+
+    let report = try await Cleaner(env: s.env(), log: s.log).clean([mod])
+
+    #expect(report.failed.isEmpty)
+    #expect(!exists(mod.url))
+    #expect(exists(keep))
+    #expect(try mode(of: elsewhere) == 0o555)
+}
+
+@Test func readOnlyFoldersOfOtherRulesStillFail() async throws {
+    let s = try Sandbox(); defer { s.cleanup() }
+    let file = try s.home.file("\(derivedData)/A/Locked/out.bin")
+    try setMode(0o555, s.url("\(derivedData)/A/Locked"))
+    let a = try item(try await s.scan(), rule: "xcode.derivedData", named: "A")
+
+    let report = try await Cleaner(env: s.env(), log: s.log).clean([a])
+
+    #expect(report.failed.keys.sorted() == [a.id])
+    #expect(exists(file))
+    #expect(try mode(of: s.url("\(derivedData)/A/Locked")) == 0o555)
+}
+
 // MARK: - Revalidation
 
 @Test func skipsMissingItem() async throws {

@@ -48,6 +48,18 @@ private func names(_ items: [DiscoveredItem]) -> [String] {
     #expect(names(try await discover("cache.yarn", in: home)) == ["Library/Caches/Yarn"])
 }
 
+@Test func cargoAndGoCachesYieldTheirFolders() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.file(".cargo/registry/cache/a.crate", bytes: 16)
+    try home.file(".cargo/git/db/a", bytes: 16)
+    try home.file(".cargo/bin/cargo", bytes: 16)
+    try home.file("Library/Caches/go-build/00/a", bytes: 16)
+    try home.file("go/pkg/mod/a@v1/f.go", bytes: 16)
+    try home.file("go/bin/tool", bytes: 16)
+    #expect(names(try await discover("cache.cargo", in: home)) == [".cargo/git", ".cargo/registry"])
+    #expect(names(try await discover("cache.go", in: home)) == ["Library/Caches/go-build", "go/pkg/mod"])
+}
+
 @Test func toolCachesYieldOneItemPerExistingPath() async throws {
     let home = try TempHome(); defer { home.cleanup() }
     try home.file("Library/Caches/Homebrew/downloads/x", bytes: 16)
@@ -245,6 +257,9 @@ private func names(_ items: [DiscoveredItem]) -> [String] {
     #expect(LockCondition.simulator == .appRunning(bundleID: "com.apple.iphonesimulator", name: "Simulator"))
     #expect(LockCondition.gradleDaemon == .processRunning(executable: "java", argumentContains: "GradleDaemon", name: "Gradle daemon"))
     #expect(LockCondition.emulator == .processRunning(executable: "qemu-system-aarch64", argumentContains: nil, name: "Android emulator"))
+    #expect(LockCondition.cargo == .processRunning(executable: "cargo", argumentContains: nil, name: "Cargo"))
+    #expect(LockCondition.go == .processRunning(executable: "go", argumentContains: nil, name: "Go"))
+    #expect(LockCondition.swiftBuild == .processRunning(executable: "swift-build", argumentContains: nil, name: "Swift build"))
 }
 
 @Test func processLockMatchesArguments() {
@@ -301,6 +316,8 @@ private func names(_ items: [DiscoveredItem]) -> [String] {
         ("cache.pnpm", .packageCaches, .delete, .always, [], "pnpm"),
         ("cache.yarn", .packageCaches, .delete, .always, [], "Yarn"),
         ("cache.bun", .packageCaches, .delete, .always, [], "Bun"),
+        ("cache.cargo", .packageCaches, .delete, .always, [.cargo], "Cargo"),
+        ("cache.go", .packageCaches, .delete, .always, [.go], "Go"),
         ("gradle.caches", .gradle, .delete, .always, [.androidStudio, .gradleDaemon], "Gradle caches"),
         ("gradle.wrappers", .gradle, .delete, .always, [.gradleDaemon], "Old wrappers"),
         ("cache.tools", .toolCaches, .delete, .always, [], "Other tool caches"),

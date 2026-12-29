@@ -98,6 +98,27 @@ public enum Catalog {
             discover: Discovery.fixed([".bun/install/cache"])
         ),
         CleanupRule(
+            id: "cache.cargo",
+            title: "Cargo",
+            group: .packageCaches,
+            method: .delete,
+            defaultSelection: .always,
+            locks: [.cargo],
+            regenerateHint: "Crates are downloaded again on the next cargo build, so it is slower",
+            discover: Discovery.fixed([".cargo/registry", ".cargo/git"])
+        ),
+        CleanupRule(
+            id: "cache.go",
+            title: "Go",
+            group: .packageCaches,
+            method: .delete,
+            defaultSelection: .always,
+            locks: [.go],
+            unlocksReadOnlyFolders: true,
+            regenerateHint: "Modules are downloaded and packages rebuilt on the next go build",
+            discover: Discovery.fixed(["Library/Caches/go-build", "go/pkg/mod"])
+        ),
+        CleanupRule(
             id: "build.android",
             title: "Project builds",
             group: .projectBuilds,
