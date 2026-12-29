@@ -49,6 +49,19 @@ struct TempHome {
         return linkURL
     }
 
+    /// Creates an app bundle at `rel` that is nothing but its `Info.plist`.
+    @discardableResult
+    func app(_ rel: String, id: String?, name: String? = nil, displayName: String? = nil) throws -> URL {
+        var info: [String: String] = [:]
+        info["CFBundleIdentifier"] = id
+        info["CFBundleName"] = name
+        info["CFBundleDisplayName"] = displayName
+        let contents = try dir("\(rel)/Contents")
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            .write(to: contents.appending(path: "Info.plist", directoryHint: .notDirectory))
+        return url.appending(path: rel, directoryHint: .isDirectory)
+    }
+
     /// Removes the whole tree, even folders a test made unreadable (e.g. `chmod 000`).
     func cleanup() {
         Self.restoreOwnerAccess(at: url)

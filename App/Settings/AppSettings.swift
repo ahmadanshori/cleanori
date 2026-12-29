@@ -111,6 +111,8 @@ final class AppSettings {
             // No simulators at all (ruling R33): `simctl` would list, and a clean could delete, the machine's real ones.
             env.simulators = DebugNoSimulators()
             env.trasher = DebugHomeTrasher(home: home)
+            // Never the machine's own apps: what a scratch home shows must not depend on them.
+            env.applicationFolders = [home.appending(path: "Applications", directoryHint: .isDirectory)]
         }
         #endif
         return env

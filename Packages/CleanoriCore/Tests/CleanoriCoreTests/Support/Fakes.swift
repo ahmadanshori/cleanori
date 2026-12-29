@@ -107,7 +107,8 @@ final class FakeTrasher: Trasher {
 }
 
 extension CoreEnvironment {
-    /// An environment rooted in `home`: project roots `[home/Developer]`, inactive after 60 days.
+    /// An environment rooted in `home`: project roots `[home/Developer]`, inactive after 60 days, and apps only in
+    /// `home/Applications`, so a test never sees what is installed on the machine it runs on.
     static func test(
         home: TempHome,
         now: Date = .now,
@@ -122,7 +123,8 @@ extension CoreEnvironment {
             now: { now },
             processes: processes,
             simulators: simulators,
-            trasher: trasher
+            trasher: trasher,
+            applicationFolders: [home.url.appending(path: "Applications", directoryHint: .isDirectory)]
         )
     }
 }

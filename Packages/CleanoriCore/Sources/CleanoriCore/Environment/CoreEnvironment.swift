@@ -9,6 +9,8 @@ public struct CoreEnvironment: Sendable {
     public var processes: any ProcessInspector
     public var simulators: any SimulatorControl
     public var trasher: any Trasher
+    /// Where apps are installed, to tell whose a cache folder is.
+    public var applicationFolders: [URL]
 
     public init(
         home: URL,
@@ -17,7 +19,8 @@ public struct CoreEnvironment: Sendable {
         now: @escaping @Sendable () -> Date,
         processes: any ProcessInspector,
         simulators: any SimulatorControl,
-        trasher: any Trasher
+        trasher: any Trasher,
+        applicationFolders: [URL] = []
     ) {
         self.home = home
         self.projectRoots = projectRoots
@@ -26,6 +29,7 @@ public struct CoreEnvironment: Sendable {
         self.processes = processes
         self.simulators = simulators
         self.trasher = trasher
+        self.applicationFolders = applicationFolders
     }
 }
 
@@ -41,7 +45,11 @@ extension CoreEnvironment {
             now: { Date() },
             processes: SystemProcessInspector(),
             simulators: XcrunSimulatorControl(devicesRoot: XcrunSimulatorControl.defaultDevicesRoot(home: home)),
-            trasher: FileManagerTrasher()
+            trasher: FileManagerTrasher(),
+            applicationFolders: [
+                URL(filePath: "/Applications", directoryHint: .isDirectory),
+                home.appending(path: "Applications", directoryHint: .isDirectory),
+            ]
         )
     }
 }
