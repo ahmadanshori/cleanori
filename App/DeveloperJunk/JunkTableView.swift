@@ -424,7 +424,8 @@ struct JunkTableView: View {
         func counted(_ noun: String) -> String { count == 1 ? "1 \(noun)" : "\(count) \(noun)s" }
         switch group.id {
         case .xcodeDerivedData: return counted("project")
-        case .nodeModules, .projectBuilds, .rustTargets, .flutterBuilds, .swiftBuilds, .toolCaches, .browserCaches:
+        case .nodeModules, .projectBuilds, .rustTargets, .flutterBuilds, .swiftBuilds, .toolCaches, .browserCaches,
+             .appCaches:
             return counted("folder")
         case .simulators: return counted("device")
         case .archives: return counted("archive")
@@ -433,7 +434,7 @@ struct JunkTableView: View {
             // The tools in the group, in catalog order: "npm · pnpm · Yarn · Bun".
             let ruleIDs = Set(group.items.map(\.ruleID))
             return Catalog.all().filter { ruleIDs.contains($0.id) }.map(\.title).joined(separator: " · ")
-        case .gradle, .deviceSupport:
+        case .gradle, .deviceSupport, .aiModels:
             return nil
         }
     }

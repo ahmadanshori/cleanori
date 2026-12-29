@@ -12,6 +12,8 @@ public enum RuleGroup: String, CaseIterable, Sendable {
     case gradle
     case toolCaches
     case browserCaches
+    case appCaches
+    case aiModels
     case simulators
     case androidSDK
     case deviceSupport
@@ -30,6 +32,8 @@ public enum RuleGroup: String, CaseIterable, Sendable {
         case .gradle: "Gradle caches"
         case .toolCaches: "Other tool caches"
         case .browserCaches: "Browser & Electron caches"
+        case .appCaches: "App caches"
+        case .aiModels: "AI models"
         case .simulators: "iOS Simulators"
         case .androidSDK: "Old Android SDKs"
         case .deviceSupport: "iOS DeviceSupport"

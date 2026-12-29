@@ -241,6 +241,25 @@ public enum Catalog {
             discover: Discovery.browserAndElectronCaches()
         ),
         CleanupRule(
+            id: "cache.apps",
+            title: "App caches",
+            group: .appCaches,
+            method: .trash,
+            defaultSelection: .never,
+            regenerateHint: "Most apps rebuild these, but not every app does. Start the app once before you empty the Trash",
+            discover: Discovery.appCaches()
+        ),
+        CleanupRule(
+            id: "ai.huggingface",
+            title: "Hugging Face",
+            group: .aiModels,
+            method: .trash,
+            defaultSelection: .never,
+            regenerateHint: "Models are downloaded again when used. One you cannot download again is lost once the Trash is emptied",
+            // Only the models: the folder above them also holds the login (`token`, `stored_tokens`).
+            discover: Discovery.fixed([".cache/huggingface/hub"])
+        ),
+        CleanupRule(
             id: "sim.devices",
             title: "iOS Simulators",
             group: .simulators,

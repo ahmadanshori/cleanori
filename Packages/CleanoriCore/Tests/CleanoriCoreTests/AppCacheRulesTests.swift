@@ -74,3 +74,107 @@ private func names(_ items: [ScanItem]) -> [String] {
     try home.symlink("Library/Caches/Google", to: home.url.appending(path: "Elsewhere"))
     #expect(names(try await scan("cache.browsers", in: home)) == ["Code/GPUCache"])
 }
+
+// MARK: - App caches
+
+@Test func appCachesListOnlyWhatCanBeNamed() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.app("Applications/App.app", id: "com.x.App")
+    try home.app("Applications/Unity Hub.app", id: "com.unity3d.unityhub")
+    for folder in [
+        "com.x.App", "com.x.App.ShipIt", "UnityHub", "io.sentry", "electron",
+        "com.apple.Music", "COM.APPLE.Safari", "GeoServices", "Homebrew", "Google", "something",
+    ] {
+        try home.file("Library/Caches/\(folder)/x", bytes: 16)
+    }
+    try home.file("Library/Caches/com.x.file", bytes: 16)
+    try home.symlink("Library/Caches/com.x.Linked", to: try home.dir("Elsewhere"))
+
+    let items = try await scan("cache.apps", in: home)
+
+    #expect(names(items) == ["UnityHub", "com.x.App", "com.x.App.ShipIt", "electron", "io.sentry"])
+    #expect(items.first { $0.displayName == "UnityHub" }?.detail == "Unity Hub")
+    #expect(items.first { $0.displayName == "io.sentry" }?.detail == nil)
+    #expect(items.allSatisfy { !$0.isSelectedByDefault && $0.method == .trash && $0.lock == nil })
+}
+
+@Test func appCacheIsLockedWhileItsAppRuns() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.app("Applications/App.app", id: "com.x.App")
+    try home.file("Library/Caches/com.x.App.ShipIt/x", bytes: 16)
+    // Runs from somewhere Cleanori does not look, so only the folder's name says whose it is.
+    try home.file("Library/Caches/com.y.Portable/x", bytes: 16)
+    try home.file("Library/Caches/electron/x", bytes: 16)
+
+    let items = try await scan("cache.apps", in: home, running: ["com.x.App", "com.y.Portable"])
+
+    #expect(items.first { $0.displayName == "com.x.App.ShipIt" }?.lock == .appRunning(name: "App"))
+    #expect(items.first { $0.displayName == "com.y.Portable" }?.lock == .appRunning(name: "com.y.Portable"))
+    #expect(items.first { $0.displayName == "electron" }.map { $0.lock == nil } == true)
+}
+
+// MARK: - AI models
+
+@Test func huggingFaceOffersOnlyTheModels() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.file(".cache/huggingface/hub/models--a--b/blobs/x", bytes: 16)
+    // The login sits right beside the models.
+    try home.file(".cache/huggingface/token", bytes: 16)
+    try home.file(".cache/huggingface/stored_tokens", bytes: 16)
+    try home.file(".cache/huggingface/xet/x", bytes: 16)
+
+    let items = try await scan("ai.huggingface", in: home)
+
+    #expect(names(items) == [".cache/huggingface/hub"])
+    #expect(items.allSatisfy { !$0.isSelectedByDefault && $0.method == .trash })
+}
+
+@Test func linkedHuggingFaceHubIsNotListed() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.dir(".cache/huggingface")
+    try home.symlink(".cache/huggingface/hub", to: try home.dir("Elsewhere/hub"))
+    #expect(try await scan("ai.huggingface", in: home).isEmpty)
+}
+
+// MARK: - All rules together
+
+@Test func noTwoRulesOfferTheSameFolder() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.app("Applications/Google Chrome.app", id: "com.google.Chrome", name: "Chrome")
+    try home.app("Applications/Firefox.app", id: "org.mozilla.firefox")
+    try home.app("Applications/Code.app", id: "com.microsoft.VSCode")
+    for file in [
+        "Library/Developer/Xcode/DerivedData/A/x",
+        ".npm/_cacache/x", ".npm/_npx/x", "Library/pnpm/store/x", ".bun/install/cache/x", ".gradle/caches/x",
+        ".cargo/registry/x", ".cargo/git/x", "go/pkg/mod/x", ".cache/huggingface/hub/x",
+        "Developer/web/package.json", "Developer/web/node_modules/a/x", "Developer/web/.next/x",
+        "Developer/web/android/settings.gradle", "Developer/web/android/app/build/x", "Developer/web/android/.gradle/x",
+        "Developer/r/Cargo.toml", "Developer/r/target/CACHEDIR.TAG",
+        "Developer/f/pubspec.yaml", "Developer/f/build/x", "Developer/f/.dart_tool/x",
+        "Developer/f/android/settings.gradle", "Developer/f/android/.gradle/x",
+        "Developer/f/ios/Podfile", "Developer/f/ios/Pods/x",
+        "Developer/s/Package.swift", "Developer/s/.build/x",
+        "Library/Application Support/Code/Cache/x", "Library/Application Support/Code/GPUCache/x",
+    ] {
+        try home.file(file, bytes: 16)
+    }
+    let caches = [
+        "pnpm", "Yarn", "go-build", "Homebrew", "org.swift.swiftpm", "CocoaPods", "ReactNative", "pip",
+        "Google/Chrome", "Google/Chrome Canary", "Microsoft Edge", "BraveSoftware/Brave-Browser", "Firefox", "Vivaldi",
+        "Chromium", "com.microsoft.VSCode", "electron",
+    ]
+    for cache in caches { try home.file("Library/Caches/\(cache)/x", bytes: 16) }
+
+    let items = try await JunkScanner(env: .test(home: home)).scan().groups.flatMap(\.items)
+
+    // Everything in `Library/Caches` above is offered by some rule, so the check below has something to find.
+    let offered = Set(items.map(\.url.path))
+    for cache in caches {
+        #expect(offered.contains(home.url.appending(path: "Library/Caches/\(cache)").path), "\(cache)")
+    }
+    #expect(offered.count == items.count)
+    for item in items {
+        let inside = items.filter { $0.id != item.id && $0.url.path.hasPrefix(item.url.path + "/") }
+        #expect(inside.isEmpty, "\(item.id) holds \(inside.map(\.id))")
+    }
+}

@@ -60,6 +60,46 @@ extension Discovery {
         }
     }
 
+    /// The folders in `Library/Caches` that can be tied to an app or a known tool: an installed app owns it, its name is
+    /// a bundle ID, or it is one of `toolCaches`. Never one of macOS's own (`com.apple.*`), and never one that another
+    /// rule offers. Any other name (`GeoServices`) says nothing about whose it is, so it is left out.
+    static func appCaches() -> Function {
+        { env in
+            let apps = InstalledApps.find(in: env.applicationFolders)
+            let caches = env.home.appending(path: cachesFolder, directoryHint: .isDirectory)
+            return listSubdirectories(of: caches).compactMap { folder in
+                let name = folder.name.lowercased()
+                guard !name.hasPrefix("com.apple."), !cachesOfOtherRules.contains(name) else { return nil }
+                var item = folder.item
+                let owners = apps.owners(ofFolderNamed: folder.name)
+                if !owners.isEmpty {
+                    item.detail = owners.map(\.displayName).joined(separator: ", ")
+                    item.locks = locks(of: owners)
+                } else if isBundleID(folder.name) {
+                    // Its app is not where apps are installed, but it may still be running.
+                    item.locks = [.appRunning(bundleID: folder.name, name: folder.name)]
+                } else if !toolCaches.contains(name) {
+                    return nil
+                }
+                return item
+            }
+        }
+    }
+
+    /// Caches in `Library/Caches` that are named after a tool (lowercased).
+    private static let toolCaches: Set<String> = ["electron", "node-gyp", "deno", "typescript"]
+
+    /// What the other rules offer in `Library/Caches`, whole or in part (lowercased).
+    private static let cachesOfOtherRules: Set<String> = Set(
+        ["homebrew", "org.swift.swiftpm", "cocoapods", "reactnative", "pip", "pnpm", "yarn", "go-build"]
+            + Browser.all.compactMap { $0.folder.split(separator: "/").first?.lowercased() }
+    )
+
+    /// Whether `name` looks like `com.example.App`.
+    private static func isBundleID(_ name: String) -> Bool {
+        name.wholeMatch(of: /[a-z]{2,}(\.[A-Za-z0-9_\-]+)+/) != nil
+    }
+
     private static let electronCacheFolders = ["Cache", "Code Cache", "GPUCache", "CachedData"]
     /// Folders only Chromium makes; `Cache` alone could be anything.
     private static let chromiumMarks: Set<String> = ["Code Cache", "GPUCache"]
