@@ -68,11 +68,18 @@ private struct ResultsPage: View {
         return "\(count == 1 ? "1 file" : "\(count) files") with copies · \(model.reclaimableBytes.fileSizeText) can be freed"
     }
 
+    private var subtitle: String {
+        let base = "Outside Library, hidden folders and project folders"
+        switch model.unreadableFolders {
+        case 0: return base
+        case 1: return "\(base) · 1 folder could not be read"
+        default: return "\(base) · \(model.unreadableFolders) folders could not be read"
+        }
+    }
+
     var body: some View {
         VStack(spacing: 10) {
-            ModuleBanner(
-                module: .duplicates, title: title, subtitle: "Outside Library, hidden folders and project folders"
-            ) {
+            ModuleBanner(module: .duplicates, title: title, subtitle: subtitle) {
                 Button("Rescan") { Task { await model.scan() } }
                     .buttonStyle(BannerButtonStyle())
                     .disabled(model.isCleaning)
@@ -88,7 +95,8 @@ private struct ResultsPage: View {
                 CleaningPage(
                     module: .duplicates, sizes: model.cleaningSizes, done: done, total: total,
                     status: "Moving \(done) of \(total) to Trash…",
-                    detail: "Each copy is compared once more with the one that stays"
+                    detail: "Each copy is compared once more with the one that stays",
+                    cancel: { model.cancelRemoval() }
                 )
             } else {
                 list
@@ -111,7 +119,7 @@ private struct ResultsPage: View {
                     }
                 }
                 if groups.isEmpty {
-                    Text("No two files of 1 MB or more have the same content.")
+                    Text("No files of 1 MB or more with the same content in the folders that were searched.")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .padding(.vertical, 40)
@@ -162,38 +170,31 @@ private struct CopyRow: View {
     let group: DuplicateGroup
     let copy: DuplicateCopy
 
+    private var path: String { model.displayPath(of: copy) }
+    private var isOldest: Bool { copy.id == group.copies.first?.id }
+    private var created: String { LargeFilesModel.lastOpenedText(copy.created) }
+
+    /// Everything the row shows, for VoiceOver to read with the checkbox: "~/Movies/Holiday.mov, oldest, created Jan 12, 2025,
+    /// frees 24 MB".
+    private var spokenLabel: String {
+        [
+            path, isOldest ? "oldest" : nil, group.sharesSpace(copy) ? "shares space" : nil, copy.lock?.label,
+            "created \(created)", "frees \(copy.freesAlone.fileSizeText)",
+        ].compactMap(\.self).joined(separator: ", ")
+    }
+
     var body: some View {
         let isTicked = model.selection.ids.contains(copy.id)
         let canToggle = model.selection.canToggle(copy, in: group)
-        let sharesSpace = group.sharesSpace(copy)
         HStack(spacing: 8) {
-            TriStateCheckbox(state: isTicked ? .on : .off, label: model.displayPath(of: copy), tint: Theme.duplicatesAccent) {
+            TriStateCheckbox(state: isTicked ? .on : .off, label: spokenLabel, tint: Theme.duplicatesAccent) {
                 model.toggle(copy, in: group)
             }
             .disabled(!canToggle)
             .help(canToggle || copy.lock != nil ? "" : "One copy always stays")
-
-            Text(model.displayPath(of: copy))
-                .font(.system(size: 12))
-                .truncationMode(.middle)
-                .opacity(copy.lock == nil ? 1 : 0.45)
-            if copy.id == group.copies.first?.id { NoteTag(text: "oldest") }
-            if sharesSpace {
-                NoteTag(text: "shares space")
-                    .help("Another file uses the same space on disk, so removing this one alone frees nothing")
-            }
-            if let lock = copy.lock { MethodTag(lock: lock) }
-            Spacer(minLength: 8)
-            Text(LargeFilesModel.lastOpenedText(copy.created))
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
-                .frame(width: 84, alignment: .leading)
-                .help("When this copy was created")
-            Text((sharesSpace ? 0 : copy.bytes).fileSizeText)
-                .font(.system(size: 12, weight: .semibold))
-                .monospacedDigit()
-                .minimumScaleFactor(0.8)
-                .frame(width: 66, alignment: .trailing)
+            .accessibilityAction(named: "Reveal in Finder") { model.reveal(copy) }
+            details
+                .accessibilityHidden(true)
         }
         .lineLimit(1)
         .padding(.leading, 20)
@@ -204,6 +205,32 @@ private struct CopyRow: View {
         .help(copy.url.path)
         .contextMenu {
             Button("Reveal in Finder") { model.reveal(copy) }
+        }
+    }
+
+    private var details: some View {
+        HStack(spacing: 8) {
+            Text(path)
+                .font(.system(size: 12))
+                .truncationMode(.middle)
+                .opacity(copy.lock == nil ? 1 : 0.45)
+            if isOldest { NoteTag(text: "oldest") }
+            if group.sharesSpace(copy) {
+                NoteTag(text: "shares space")
+                    .help("Another file uses the same space on disk, so removing this one alone frees only \(copy.freesAlone.fileSizeText)")
+            }
+            if let lock = copy.lock { MethodTag(lock: lock) }
+            Spacer(minLength: 8)
+            Text(created)
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+                .frame(width: 84, alignment: .leading)
+                .help("The file's creation date. Copies made in Finder keep the date of the original")
+            Text(copy.freesAlone.fileSizeText)
+                .font(.system(size: 12, weight: .semibold))
+                .monospacedDigit()
+                .minimumScaleFactor(0.8)
+                .frame(width: 66, alignment: .trailing)
         }
     }
 }

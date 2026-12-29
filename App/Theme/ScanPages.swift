@@ -77,6 +77,8 @@ struct CleaningPage: View {
     let total: Int
     let status: String
     let detail: String
+    /// Shows a Cancel button, for a screen that can stop between two items.
+    var cancel: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 10) {
@@ -87,6 +89,10 @@ struct CleaningPage: View {
             Text(detail)
                 .font(.system(size: 12.5))
                 .foregroundStyle(.secondary)
+            if let cancel {
+                Button("Cancel", action: cancel)
+                    .padding(.top, 6)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(16)

@@ -1,6 +1,16 @@
+import Foundation
+
 /// The rule ID duplicates have in the clean log and in a `CleanReport`. It is not a catalog rule.
 public enum DuplicateRule {
     public static let id = "duplicates"
+
+    /// Whether `url` lies in the library of Music, iTunes or TV. Those apps lose track of a file that is taken away, so its
+    /// copies there are locked like those in Pictures.
+    static func isInMediaLibrary(_ url: URL, home: URL) -> Bool {
+        func parts(_ url: URL) -> [String] { url.path.lowercased().split(separator: "/").map(String.init) }
+        let path = parts(url)
+        return [["music", "music"], ["music", "itunes"], ["movies", "tv"]].contains { path.starts(with: parts(home) + $0) }
+    }
 }
 
 extension DuplicateCopy {

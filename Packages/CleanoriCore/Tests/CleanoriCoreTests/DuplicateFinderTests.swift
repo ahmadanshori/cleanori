@@ -21,7 +21,7 @@ private extension TempHome {
     }
 
     func duplicates() async throws -> [[String]] {
-        paths(try await DuplicateFinder(env: .test(home: self)).find()).map { $0.sorted() }
+        paths(try await DuplicateFinder(env: .test(home: self)).find().groups).map { $0.sorted() }
     }
 }
 
@@ -63,7 +63,7 @@ private func day(_ number: Int) -> Date { Date(timeIntervalSince1970: 1_700_000_
     try home.content("Downloads/a.bin", created: day(3))
     try home.content("Downloads/z.bin", created: day(1))
     try home.content("Movies/m.bin", created: day(2))
-    let groups = try await DuplicateFinder(env: .test(home: home)).find()
+    let groups = try await DuplicateFinder(env: .test(home: home)).find().groups
     #expect(home.paths(groups) == [["Downloads/z.bin", "Movies/m.bin", "Downloads/a.bin"]])
     #expect(groups.first?.copies.first?.created == day(1))
 }
@@ -133,7 +133,7 @@ func projectFoldersAreLeftOut(marker: String) async throws {
     let finder = DuplicateFinder(env: .test(home: home)) { $0.lastPathComponent.hasPrefix("cloud") }
     let asked = Mutex<[String]>([])
     let found = try await finder.find { progress in asked.withLock { $0.append(progress.currentPath) } }
-    #expect(home.paths(found).map { $0.sorted() } == [["Downloads/a.bin", "Movies/a.bin"]])
+    #expect(home.paths(found.groups).map { $0.sorted() } == [["Downloads/a.bin", "Movies/a.bin"]])
     #expect(asked.withLock { paths in !paths.isEmpty && !paths.contains { $0.contains("cloud") } })
     #expect(!DuplicateFinder.isDataless(home.url.appending(path: "Movies/cloud.bin")))
 }
@@ -153,7 +153,59 @@ func projectFoldersAreLeftOut(marker: String) async throws {
     try home.content("Music/closed/a.bin")
     try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
     try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: home.url.path + "/Music/closed")
-    #expect(try await home.duplicates() == [["Downloads/a.bin", "Downloads/b.bin"]])
+    let found = try await DuplicateFinder(env: .test(home: home)).find()
+    #expect(home.paths(found.groups).map { $0.sorted() } == [["Downloads/a.bin", "Downloads/b.bin"]])
+    #expect(found.unreadableFolders == 1)
+}
+
+@Test(arguments: [
+    "pyvenv.cfg", "conda-meta/history", "zotero.sqlite", "metadata.db",
+    ".hg/store", ".svn/entries", "requirements.txt", "setup.py", "makefile",
+])
+func foldersThatToolsManageAreLeftOut(marker: String) async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.content("Movies/a.bin")
+    try home.text("Stuff/\(marker)", "x")
+    try home.content("Stuff/deep/a.bin")
+    #expect(try await home.duplicates().isEmpty)
+}
+
+/// People open a folder that holds much more than notes as a vault, such as all of `~/Projects`.
+@Test func obsidianVaultsAreSearched() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.text("Projects/.obsidian/app.json", "{}")
+    try home.content("Projects/Video/a.bin")
+    try home.content("Projects/Video/b.bin")
+    #expect(try await home.duplicates() == [["Projects/Video/a.bin", "Projects/Video/b.bin"]])
+}
+
+/// Whether macOS calls these packages depends on the apps that are installed.
+@Test(arguments: ["Film.fcpbundle", "Song.logicx", "Windows.pvm", "Linux.utm", "Beat.band", "Old.sparsebundle", "Book.SCRIV"])
+func documentsThatAreFoldersAreLeftOut(name: String) async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.content("Movies/a.bin")
+    try home.content("Movies/\(name)/a.bin")
+    #expect(try await home.duplicates().isEmpty)
+}
+
+@Test func mediaLibrariesAreLocked() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    let libraries = ["Music/Music/Media.localized/a.bin", "Music/iTunes/a.bin", "Movies/TV/Media.localized/a.bin"]
+    let others = ["Music/a.bin", "Movies/TV shows/a.bin", "Downloads/a.bin"]
+    for path in libraries + others { try home.content(path) }
+    let group = try #require(try await DuplicateFinder(env: .test(home: home)).find().groups.first)
+    let locked = group.copies.filter { $0.lock == .protectedLocation }.map(\.id)
+    #expect(Set(locked) == Set(libraries.map { home.url.appending(path: $0).path }) && group.copies.count == 6)
+}
+
+@Test func otherVolumesAreNotEntered() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.content("Downloads/a.bin")
+    try home.content("Mounted/deep/a.bin")
+    var finder = DuplicateFinder(env: .test(home: home))
+    #expect(try await finder.find().groups.count == 1)
+    finder.device = { $0.lastPathComponent == "Mounted" ? 99 : 1 }
+    #expect(try await finder.find().groups.isEmpty)
 }
 
 // MARK: - Space
@@ -165,10 +217,10 @@ func projectFoldersAreLeftOut(marker: String) async throws {
     #expect(try await home.duplicates().isEmpty)
 
     try home.content("Movies/c.bin", created: day(2))
-    let group = try #require(try await DuplicateFinder(env: .test(home: home)).find().first)
+    let group = try #require(try await DuplicateFinder(env: .test(home: home)).find().groups.first)
     #expect(home.paths([group]) == [["Downloads/a.bin", "Movies/c.bin"]])
     // The other link keeps the space of `a.bin` in use.
-    #expect(group.freedBytes(removing: [a.path]) == 0)
+    #expect(group.freedBytes(removing: [a.path]) == 0 && group.copies[0].freesAlone == 0)
     #expect(group.sharesSpace(group.copies[0]) && !group.sharesSpace(group.copies[1]))
     #expect(group.reclaimableBytes == group.copies[1].bytes)
 }
@@ -179,7 +231,7 @@ func projectFoldersAreLeftOut(marker: String) async throws {
     let clone = home.url.appending(path: "Downloads/clone.bin")
     try #require(clonefile(a.path, clone.path, 0) == 0, "The temporary folder must be on APFS")
     let copy = try home.content("Movies/c.bin", created: day(2))
-    let group = try #require(try await DuplicateFinder(env: .test(home: home)).find().first)
+    let group = try #require(try await DuplicateFinder(env: .test(home: home)).find().groups.first)
     #expect(group.copies.count == 3)
     let size = try #require(group.copies.first?.bytes)
     #expect(size >= Int64(mb))
@@ -190,9 +242,41 @@ func projectFoldersAreLeftOut(marker: String) async throws {
     #expect(group.reclaimableBytes == size)
 }
 
+@Test func clonesOutsideTheGroupKeepTheSpaceInUse() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    // The original is where the scan does not look, so only macOS knows that the copies share its space.
+    let original = try home.content("Library/a.bin")
+    try home.dir("Desktop")
+    for name in ["one", "two"] { try #require(clonefile(original.path, home.url.path + "/Desktop/\(name)", 0) == 0) }
+    let other = try home.content("Downloads/a.bin")
+    let group = try #require(try await DuplicateFinder(env: .test(home: home)).find().groups.first)
+    let clones = Set(group.copies.map(\.id)).subtracting([other.path])
+    #expect(clones.count == 2)
+    #expect(group.freedBytes(removing: clones) == 0)
+    #expect(group.copies.filter(group.sharesSpace).map(\.id).sorted() == clones.sorted())
+    #expect(group.reclaimableBytes == group.copies.first { $0.id == other.path }?.bytes)
+}
+
+@Test func anEditedCloneOnlyFreesWhatIsItsOwn() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    let a = try home.content("Downloads/a.bin", bytes: 4 * mb, created: day(1))
+    try home.content("Movies/b.bin", bytes: 4 * mb, created: day(2))
+    let clone = home.url.appending(path: "Library/edited.bin")
+    try home.dir("Library")
+    try #require(clonefile(a.path, clone.path, 0) == 0)
+    let handle = try FileHandle(forWritingTo: clone)
+    try handle.write(contentsOf: Data([9]))
+    try handle.synchronize()
+    try handle.close()
+    let group = try #require(try await DuplicateFinder(env: .test(home: home)).find().groups.first)
+    #expect(group.copies.map(\.id).first == a.path)
+    #expect(group.copies[0].freesAlone < Int64(mb) && group.sharesSpace(group.copies[0]))
+    #expect(group.copies[1].freesAlone == group.copies[1].bytes && !group.sharesSpace(group.copies[1]))
+}
+
 @Test func reclaimableKeepsOneCopy() {
     func copy(_ name: String, storage: String, lock: LockReason? = nil) -> DuplicateCopy {
-        DuplicateCopy(url: URL(filePath: "/h/\(name)"), created: nil, bytes: 10, storageID: storage, hasOtherLinks: false, lock: lock)
+        DuplicateCopy(url: URL(filePath: "/h/\(name)"), created: nil, bytes: 10, storageID: storage, lock: lock)
     }
     #expect(DuplicateGroup(id: "x", copies: [copy("a", storage: "1"), copy("b", storage: "2"), copy("c", storage: "3")]).reclaimableBytes == 20)
     // A locked copy stays anyway, so the other two can both go.
@@ -207,23 +291,37 @@ func projectFoldersAreLeftOut(marker: String) async throws {
     let home = try TempHome(); defer { home.cleanup() }
     try home.content("Pictures/a.jpg")
     try home.content("Documents/a.jpg")
-    let group = try #require(try await DuplicateFinder(env: .test(home: home)).find().first)
+    let group = try #require(try await DuplicateFinder(env: .test(home: home)).find().groups.first)
     let locks = Dictionary(uniqueKeysWithValues: group.copies.map { ($0.url.deletingLastPathComponent().lastPathComponent, $0.lock) })
     #expect(locks == ["Pictures": .protectedLocation, "Documents": nil])
 }
 
 // MARK: - Reading
 
-@Test func aFileThatChangesWhileItIsReadHasNoDigest() throws {
+@Test(arguments: [true, false]) func aFileThatChangesWhileItIsReadHasNoDigest(grows: Bool) throws {
     let home = try TempHome(); defer { home.cleanup() }
     let file = try home.content("Downloads/a.bin", bytes: 3 * mb)
-    let digest = try FileContent.digest(atPath: file.path) {
+    let change: @Sendable (String) -> Void = { _ in
         let handle = try? FileHandle(forWritingTo: file)
-        _ = try? handle?.seekToEnd()
+        if grows { _ = try? handle?.seekToEnd() }
         try? handle?.write(contentsOf: Data([1]))
         try? handle?.close()
     }
+    let digest = try FileContent.$whileReading.withValue(change) { try FileContent.digest(atPath: file.path) }
     #expect(digest == nil)
+}
+
+@Test func aFileThatChangedAfterItWasListedIsLeftOut() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.content("Downloads/a.bin")
+    try home.content("Downloads/b.bin")
+    let changing = try home.content("Downloads/c.bin")
+    let found = try await DuplicateFinder(env: .test(home: home)).find { progress in
+        // Told right before each file is read. The same content again, but another version of the file.
+        guard progress.currentPath.hasSuffix("c.bin") else { return }
+        try? FileManager.default.setAttributes([.modificationDate: day(5)], ofItemAtPath: changing.path)
+    }
+    #expect(home.paths(found.groups).map { $0.sorted() } == [["Downloads/a.bin", "Downloads/b.bin"]])
 }
 
 @Test func onlyARealFileHasADigest() throws {
@@ -247,6 +345,23 @@ func projectFoldersAreLeftOut(marker: String) async throws {
         withUnsafeCurrentTask { $0?.cancel() }
         return try await DuplicateFinder(env: env).find()
     }
+    await #expect(throws: CancellationError.self) { try await task.value }
+}
+
+@Test func duplicateScanCanBeCancelledWhileItReads() async throws {
+    let home = try TempHome(); defer { home.cleanup() }
+    try home.content("Downloads/a.bin", bytes: 5 * mb)
+    try home.content("Downloads/b.bin", bytes: 5 * mb)
+    let env = CoreEnvironment.test(home: home)
+    let started = Gate(), cancelled = Mutex(false)
+    let change: @Sendable (String) -> Void = { _ in
+        started.open()
+        while !cancelled.withLock({ $0 }) { usleep(500) }
+    }
+    let task = Task { try await FileContent.$whileReading.withValue(change) { try await DuplicateFinder(env: env).find() } }
+    await started.wait()
+    task.cancel()
+    cancelled.withLock { $0 = true }
     await #expect(throws: CancellationError.self) { try await task.value }
 }
 

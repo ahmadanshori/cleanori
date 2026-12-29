@@ -159,7 +159,8 @@ public actor Cleaner {
     ///
     /// The scan is not trusted. Of the copies that are not ticked, the first that still has the group's content is the one
     /// that stays; without one, nothing of the group is touched. A ticked copy must still have that content as well, and
-    /// be another file than the one that stays. That one is looked at once more right before each move.
+    /// be another file than the one that stays. Both are looked at once more right before the move, since reading them
+    /// takes time. Cancelling the calling task stops between two copies; the rest are skipped.
     ///
     /// `trashedBytes` counts what emptying the Trash frees: copies that share their space with one that stays count for
     /// nothing. Throws like `clean`, without touching anything.
@@ -187,14 +188,17 @@ public actor Cleaner {
                 onEvent(.started(item))
                 let outcome = trash(item, ofRule: DuplicateRule.id) {
                     if others.isEmpty { return "One copy has to stay" }
+                    if Task.isCancelled { return "Cancelled" }
                     let verdict = safetyGuard.check(copy.url, method: .trash, isCatalogItem: false)
                     if case .denied(let reason) = verdict { return reason }
-                    guard let file = intactFile(at: copy, of: group) else { return "Changed since the scan" }
-                    guard let staying, !file.isSameFile(as: staying.identity),
-                          linkedAncestorReason(for: staying.path) == nil,
-                          FileContent.identity(atPath: staying.path) == staying.identity
+                    if DuplicateRule.isInMediaLibrary(copy.url, home: env.home) { return LockReason.protectedLocation.label }
+                    let file = intactFile(at: copy, of: group)
+                    if Task.isCancelled { return "Cancelled" }
+                    guard let file else { return "Changed since the scan" }
+                    guard let staying, !file.isSameFile(as: staying.identity), isStill(staying.identity, at: staying.path)
                     else { return "The copy that stays has changed or is gone" }
-                    return nil
+                    // An app may have saved a new file in the place of the one that was read.
+                    return isStill(file, at: copy.url.path) ? nil : "Changed since the scan"
                 }
                 if case .done = outcome { moved.insert(copy.id) }
                 record(outcome, of: item, in: &report, onEvent: onEvent)
@@ -209,6 +213,11 @@ public actor Cleaner {
         guard linkedAncestorReason(for: copy.url.path) == nil,
               let (hex, identity) = try? FileContent.digest(atPath: copy.url.path), hex == group.id else { return nil }
         return identity
+    }
+
+    /// Whether the file at `path` is `file`, untouched, and no folder on the way there is a link.
+    private func isStill(_ file: FileContent.Identity, at path: String) -> Bool {
+        linkedAncestorReason(for: path) == nil && FileContent.identity(atPath: path) == file
     }
 
     /// Claims the cleaner, or throws. Nothing is cleaned unless what is done can be written down.

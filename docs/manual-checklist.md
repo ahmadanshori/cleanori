@@ -169,7 +169,12 @@ home is refused as outside your home folder.
 - [x] With all copies but one ticked, the last checkbox is dimmed and a click on it does nothing.
 - [x] Select all but oldest, Move to Trash, Cancel: nothing changed. Confirmed: the six ticked copies are in
   `<scratch>/.Trash`, one copy of each file is still where it was, and the log has six `trash` lines.
-- [x] The real home on this Mac, read only: 0.4 s, one pair (247 MB), the same as an independent script finds.
+- [x] A ticked copy that was edited after the scan is skipped, says so, and leaves the list with its group.
+- [x] Cancel while 3 GB copies are being moved: one had gone, the other four stayed, are still ticked and are reported.
+- [x] A copy whose space a file in Library shares says "frees 0 bytes"; one in the Music library is locked; a folder that
+  cannot be read is counted in the banner; a disk image mounted in the home folder is not searched.
+- [x] The real home on this Mac, read only: 0.2 s, one pair (247 MB), the same as an independent script finds. (`~/Projects`
+  is an Obsidian vault there, so a vault must not count as a project.)
 - [x] Overview with five cards and the empty list, light and dark.
 - [ ] **Owner:** scan your Mac in the app and look through the list. If Desktop and Documents are in iCloud, check that
   files with a cloud icon still have it afterwards.

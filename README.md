@@ -48,9 +48,10 @@ cannot move what sandboxed apps keep in `~/Library/Containers` and `Group Contai
   it. Apps that need an administrator (many from the App Store) or sit in a folder of their own inside Applications
   cannot be removed here; use Finder for those.
 - Duplicates only ever uses the Trash. Right before a copy goes, the one that stays is read again; if it changed or is
-  gone, nothing of that file is moved. Library, hidden folders and project folders are not searched, what is only in
-  iCloud is not downloaded, and what is in Pictures is listed but locked. Copies that macOS stores only once (Duplicate in
-  Finder) are marked "shares space": removing one frees nothing.
+  gone, nothing of that file is moved. Library, hidden folders, project folders, Python and Conda environments,
+  Zotero and Calibre folders and other volumes are not searched, and what is only in iCloud is not downloaded.
+  Copies in Pictures and in the Music, iTunes and TV libraries are listed but locked. Copies that macOS stores only once
+  (Duplicate in Finder) are marked "shares space": removing one frees little or nothing.
 - Anything an app is still using (DerivedData while Xcode runs, a browser's cache while it is open, Gradle caches while a
   Gradle daemon runs) is locked and left alone.
 - A folder in `~/Library/Caches` is listed only when it is named after an installed app, a bundle ID or a known tool.

@@ -3,7 +3,7 @@ import Testing
 import CleanoriCore
 
 private func copy(_ path: String, lock: LockReason? = nil) -> DuplicateCopy {
-    DuplicateCopy(url: URL(filePath: "/h/\(path)"), created: nil, bytes: 10, storageID: path, hasOtherLinks: false, lock: lock)
+    DuplicateCopy(url: URL(filePath: "/h/\(path)"), created: nil, bytes: 10, storageID: path, lock: lock)
 }
 
 private func ids(_ paths: String...) -> Set<String> { Set(paths.map { "/h/\($0)" }) }

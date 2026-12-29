@@ -12,6 +12,9 @@ enum FileContent {
         let size: Int64
         let modifiedSeconds: Int
         let modifiedNanoseconds: Int
+        /// The last change of anything about the file. Unlike the modification date it cannot be put back.
+        let changedSeconds: Int
+        let changedNanoseconds: Int
 
         fileprivate init(_ info: stat) {
             device = info.st_dev
@@ -19,10 +22,19 @@ enum FileContent {
             size = Int64(info.st_size)
             modifiedSeconds = info.st_mtimespec.tv_sec
             modifiedNanoseconds = info.st_mtimespec.tv_nsec
+            changedSeconds = info.st_ctimespec.tv_sec
+            changedNanoseconds = info.st_ctimespec.tv_nsec
         }
 
         /// Whether both are the same file, in whatever version.
         func isSameFile(as other: Identity) -> Bool { device == other.device && inode == other.inode }
+
+        /// Whether nothing was written to the file in between, going by its size and modification date. Opening a file or
+        /// tagging it is no such change, though `==` tells those apart too.
+        func isSameVersion(as other: Identity) -> Bool {
+            isSameFile(as: other) && size == other.size
+                && modifiedSeconds == other.modifiedSeconds && modifiedNanoseconds == other.modifiedNanoseconds
+        }
     }
 
     /// The file at `path` itself; `nil` when that is not a regular file.
@@ -32,13 +44,15 @@ enum FileContent {
         return Identity(info)
     }
 
+    /// Called with the path once the first bytes of a file have been read. Only tests set it, to change files right then.
+    @TaskLocal static var whileReading: (@Sendable (String) -> Void)?
+
     /// The SHA-256 of the file at `path`, or of its first `limit` bytes, and which version of the file that was.
     ///
-    /// `nil` when it is not a regular file, cannot be read, is only in iCloud, or changed while it was read.
-    /// `whileReading` is called once after the first bytes; tests change the file there. Throws only `CancellationError`.
-    static func digest(
-        atPath path: String, upTo limit: Int = .max, whileReading: () -> Void = {}
-    ) throws -> (hex: String, identity: Identity)? {
+    /// `nil` when it is not a regular file, cannot be read, is only in iCloud, or was written to while it was read. It says
+    /// nothing about what is at `path` by then: another file may have taken the place of the one that was read. Throws
+    /// only `CancellationError`.
+    static func digest(atPath path: String, upTo limit: Int = .max) throws -> (hex: String, identity: Identity)? {
         try withoutDownloads {
             // Not blocking: opening a pipe would otherwise wait for someone to write to it.
             let file = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
@@ -61,11 +75,27 @@ enum FileContent {
                 guard count >= 0 else { return nil }
                 if count == 0 { break }
                 hasher.update(bufferPointer: UnsafeRawBufferPointer(rebasing: buffer[..<count]))
-                if done == 0 { whileReading() }
+                if done == 0 { whileReading?(path) }
                 done += count
             }
-            guard fstat(file, &info) == 0, Identity(info) == identity, limit < .max || done == identity.size else { return nil }
+            guard fstat(file, &info) == 0, Identity(info).isSameVersion(as: identity), limit < .max || done == identity.size else { return nil }
             return (hasher.finalize().map { String(format: "%02x", $0) }.joined(), identity)
+        }
+    }
+
+    /// What only the file at `path` uses on disk, and how many files on the volume are clones of one another with it. `nil`
+    /// when the volume does not say (only APFS does).
+    static func space(atPath path: String) -> (ownBytes: Int64, clones: Int)? {
+        let wanted = attrgroup_t(ATTR_CMNEXT_PRIVATESIZE | ATTR_CMNEXT_CLONE_REFCNT)
+        var list = attrlist()
+        list.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
+        list.commonattr = attrgroup_t(ATTR_CMN_RETURNED_ATTRS)
+        list.forkattr = wanted
+        // The length (4 bytes), five sets of returned attributes (20), then the two values in the order of their bits.
+        return withUnsafeTemporaryAllocation(byteCount: 64, alignment: 8) { buffer in
+            guard getattrlist(path, &list, buffer.baseAddress, buffer.count, UInt32(FSOPT_ATTR_CMN_EXTENDED | FSOPT_NOFOLLOW)) == 0,
+                  buffer.loadUnaligned(fromByteOffset: 20, as: attrgroup_t.self) & wanted == wanted else { return nil }
+            return (buffer.loadUnaligned(fromByteOffset: 24, as: Int64.self), Int(buffer.loadUnaligned(fromByteOffset: 32, as: UInt32.self)))
         }
     }
 

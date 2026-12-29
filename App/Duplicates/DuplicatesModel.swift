@@ -31,6 +31,8 @@ final class DuplicatesModel {
     private(set) var phase: Phase = .idle
     /// What the last scan found, the most to free first; `nil` until a scan has finished.
     private(set) var groups: [DuplicateGroup]?
+    /// Folders the last scan could not look into.
+    private(set) var unreadableFolders = 0
     private(set) var selection = DuplicateSelection()
     /// The size of each copy being moved, for the bubbles that pop as they are done.
     private(set) var cleaningSizes: [Int64] = []
@@ -45,6 +47,7 @@ final class DuplicatesModel {
     /// The environment of the last scan, so a move checks the same folders the user was shown.
     @ObservationIgnored private var environment: CoreEnvironment?
     @ObservationIgnored private var scanTask: Task<Void, Never>?
+    @ObservationIgnored private var removeTask: Task<CleanReport, any Error>?
 
     init(settings: AppSettings) {
         self.settings = settings
@@ -109,8 +112,9 @@ final class DuplicatesModel {
         do {
             let found = try await DuplicateFinder(env: env).find { relay.store($0) }
             environment = env
-            groups = found
-            selection.prune(to: found)
+            groups = found.groups
+            unreadableFolders = found.unreadableFolders
+            selection.prune(to: found.groups)
             phase = .results
         } catch {
             phase = groups == nil ? .idle : .results
@@ -159,13 +163,18 @@ final class DuplicatesModel {
         cleaningSizes = chosen.map(\.bytes)
         phase = .cleaning(done: 0, total: total)
         let counter = EventCounter()
+        let cleaner = Cleaner(env: env, log: settings.makeCleanLog())
+        let onEvent: @Sendable (CleanEvent) -> Void = { [weak self] event in
+            if case .started = event { return }
+            let done = counter.next()
+            Task { @MainActor in self?.noteMoved(done, of: total) }
+        }
+        let task = Task { try await cleaner.removeDuplicates(request.removals, onEvent: onEvent) }
+        removeTask = task
+        defer { removeTask = nil }
         let report: CleanReport
         do {
-            report = try await Cleaner(env: env, log: settings.makeCleanLog()).removeDuplicates(request.removals) { event in
-                if case .started = event { return }
-                let done = counter.next()
-                Task { @MainActor [weak self] in self?.noteMoved(done, of: total) }
-            }
+            report = try await task.value
         } catch CleanerError.logUnavailable(let message) {
             phase = previous
             problem = CleanProblem(title: "Can't write the cleanup log", message: "\(message)\n\nNothing was moved.")
@@ -184,22 +193,24 @@ final class DuplicatesModel {
         reportHeadline = moved.isEmpty
             ? "Nothing was moved to Trash"
             : "\(moved.count.copiesText) moved to Trash · emptying it frees \(report.trashedBytes.fileSizeText)"
-        removeFromList(chosen, moved: Set(moved.map(\.id)))
+        updateList(after: request)
         phase = .report(report)
+    }
+
+    /// Stops moving. The copy being checked and those after it stay where they are, and the report says so.
+    func cancelRemoval() {
+        removeTask?.cancel()
     }
 
     private func noteMoved(_ done: Int, of total: Int) {
         if case .cleaning(let shown, _) = phase, done > shown { phase = .cleaning(done: done, total: total) }
     }
 
-    /// Takes what was moved, or turned out to be gone, out of the list, and groups that have no copies any more with it.
-    private func removeFromList(_ attempted: [DuplicateCopy], moved: Set<String>) {
-        let gone = moved.union(attempted.filter { (try? $0.url.checkResourceIsReachable()) != true }.map(\.id))
-        groups = groups?.compactMap { group in
-            let left = group.copies.filter { !gone.contains($0.id) }
-            if left.count == group.copies.count { return group }
-            return left.count > 1 ? DuplicateGroup(id: group.id, copies: left) : nil
-        }
+    /// Looks again at the files of every group that was in `request`: what was moved, is gone or has changed leaves the list,
+    /// the copy that was to stay included, and so does a group with no copies any more.
+    private func updateList(after request: Request) {
+        let touched = Set(request.removals.map(\.group.id))
+        groups = groups?.compactMap { touched.contains($0.id) ? $0.stillIntact() : $0 }
         selection.prune(to: groups ?? [])
     }
 
