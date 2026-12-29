@@ -16,8 +16,11 @@ public enum SafetyVerdict: Equatable, Sendable {
 public struct SafetyGuard: Sendable {
     /// Normalized components of the home folder; `nil` when `home` is unusable, which denies everything.
     private let homeComponents: [String]?
+    /// Normalized components of the folders that `checkApp` allows apps to be taken from.
+    private let applicationFolders: [[String]]
 
-    public init(home: URL) {
+    public init(home: URL, applicationFolders: [URL] = []) {
+        self.applicationFolders = applicationFolders.compactMap(Self.normalizedComponents(of:)).filter { !$0.isEmpty }
         let parts = Self.normalizedComponents(of: home)
         homeComponents = (parts?.isEmpty ?? true) ? nil : parts
     }
@@ -70,6 +73,20 @@ public struct SafetyGuard: Sendable {
             }
         }
 
+        return .allowed
+    }
+
+    /// Whether the Uninstaller may move the app at `url` to the Trash. This is the only way anything outside the home
+    /// folder is ever touched: a real folder called `<name>.app`, directly in one of the applications folders, which must
+    /// be a real folder itself. There is no such exception for deleting.
+    public func checkApp(_ url: URL) -> SafetyVerdict {
+        guard let parts = Self.normalizedComponents(of: url),
+              !url.path.split(separator: "/").contains(".."),
+              let name = parts.last, name.count > 4, name.lowercased().hasSuffix(".app"),
+              applicationFolders.contains(Array(parts.dropLast())),
+              Self.fileKind(atPath: "/" + parts.dropLast().joined(separator: "/")) == .directory,
+              Self.fileKind(atPath: "/" + parts.joined(separator: "/")) == .directory
+        else { return .denied("Not an app in an Applications folder") }
         return .allowed
     }
 

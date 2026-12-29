@@ -85,7 +85,7 @@ public actor Cleaner {
         self.env = env
         self.rules = rules
         self.log = log
-        safetyGuard = SafetyGuard(home: env.home)
+        safetyGuard = SafetyGuard(home: env.home, applicationFolders: env.applicationFolders)
         homeComponents = Self.lexicalComponents(of: env.home.path)
     }
 
@@ -96,42 +96,80 @@ public actor Cleaner {
     public func clean(
         _ items: [ScanItem], onEvent: @Sendable (CleanEvent) -> Void = { _ in }
     ) async throws -> CleanReport {
-        guard !isRunning else { throw CleanerError.alreadyRunning }
-        isRunning = true
+        try start()
         defer { isRunning = false }
-
-        // Nothing is cleaned unless what is done can be written down.
-        do {
-            try log.prepare()
-        } catch {
-            throw CleanerError.logUnavailable(error.localizedDescription)
-        }
 
         var report = CleanReport()
         var rechecks = RecheckCache()
         var seen = Set<String>()
         for item in items where seen.insert(item.id).inserted {
             onEvent(.started(item))
-            switch await clean(item, rechecks: &rechecks) {
-            case .done:
-                switch item.method {
-                case .delete: report.deletedBytes += item.size.bytes
-                case .trash: report.trashedBytes += item.size.bytes
-                case .simctl: report.simctlBytes += item.size.bytes
-                }
-                write(item, action: item.method.rawValue, result: "ok", message: nil, into: &report)
-                onEvent(.finished(item, bytes: item.size.bytes))
-            case .skipped(let reason, let logMessage):
-                report.skipped[item.id] = reason
-                write(item, action: "skip", result: "skipped", message: logMessage, into: &report)
-                onEvent(.skipped(item, reason: reason))
-            case .failed(let message):
-                report.failed[item.id] = message
-                write(item, action: item.method.rawValue, result: "failed", message: message, into: &report)
-                onEvent(.failed(item, message: message))
-            }
+            record(await clean(item, rechecks: &rechecks), of: item, in: &report, onEvent: onEvent)
         }
         return report
+    }
+
+    /// Moves an app to the Trash, then `leftovers`, both from `UninstallScanner`.
+    ///
+    /// The app goes first. When it does not go, for whatever reason, its leftovers are all skipped: an app that stays
+    /// must keep its data. Nothing is ever deleted for good. Each item is checked right before it is moved, as in
+    /// `clean`; the app with `SafetyGuard.checkApp`, and a leftover also has to lie where apps leave things.
+    ///
+    /// Throws like `clean`, without touching anything.
+    public func uninstall(
+        _ app: ScanItem, leftovers: [ScanItem], onEvent: @Sendable (CleanEvent) -> Void = { _ in }
+    ) throws -> CleanReport {
+        try start()
+        defer { isRunning = false }
+
+        var report = CleanReport()
+        onEvent(.started(app))
+        let outcome = trash(app, ofRule: UninstallRule.app)
+        record(outcome, of: app, in: &report, onEvent: onEvent)
+        let isRemoved = if case .done = outcome { true } else { false }
+
+        var seen: Set = [app.id]
+        for leftover in leftovers where seen.insert(leftover.id).inserted {
+            onEvent(.started(leftover))
+            let outcome = isRemoved ? trash(leftover, ofRule: UninstallRule.leftover) : .skip("The app was not removed")
+            record(outcome, of: leftover, in: &report, onEvent: onEvent)
+        }
+        return report
+    }
+
+    /// Claims the cleaner, or throws. Nothing is cleaned unless what is done can be written down.
+    private func start() throws {
+        guard !isRunning else { throw CleanerError.alreadyRunning }
+        do {
+            try log.prepare()
+        } catch {
+            throw CleanerError.logUnavailable(error.localizedDescription)
+        }
+        isRunning = true
+    }
+
+    /// Adds what happened to `item` to the report and the log, and tells the caller.
+    private func record(
+        _ outcome: Outcome, of item: ScanItem, in report: inout CleanReport, onEvent: @Sendable (CleanEvent) -> Void
+    ) {
+        switch outcome {
+        case .done:
+            switch item.method {
+            case .delete: report.deletedBytes += item.size.bytes
+            case .trash: report.trashedBytes += item.size.bytes
+            case .simctl: report.simctlBytes += item.size.bytes
+            }
+            write(item, action: item.method.rawValue, result: "ok", message: nil, into: &report)
+            onEvent(.finished(item, bytes: item.size.bytes))
+        case .skipped(let reason, let logMessage):
+            report.skipped[item.id] = reason
+            write(item, action: "skip", result: "skipped", message: logMessage, into: &report)
+            onEvent(.skipped(item, reason: reason))
+        case .failed(let message):
+            report.failed[item.id] = message
+            write(item, action: item.method.rawValue, result: "failed", message: message, into: &report)
+            onEvent(.failed(item, message: message))
+        }
     }
 
     // MARK: - One item
@@ -149,13 +187,8 @@ public actor Cleaner {
         let url = item.url
         let path = url.path
 
-        // 1. A plain path.
-        guard url.isFileURL, !path.split(separator: "/").contains("..") else { return .skip("Outside home folder") }
-        // Asked of the encoded path: `path` gives a NUL as it is or as a literal `%00`, depending on the macOS version.
-        guard !url.path(percentEncoded: true).contains("%00") else { return .skip("Invalid path") }
-
-        // 2. Still there.
-        if let reason = Self.missingReason(at: path) { return .skip(reason) }
+        // 1 and 2. A plain path, and still there.
+        if let reason = Self.unusableReason(for: url) { return .skip(reason) }
 
         // 3. Rule and locks, evaluated now.
         let rule = rules.first { $0.id == item.ruleID }
@@ -191,21 +224,44 @@ public actor Cleaner {
             if case .denied(let reason) = safetyGuard.check(url, method: item.method, isCatalogItem: isCatalogItem) {
                 return .skipped(reason: reason, logMessage: "SafetyGuard: \(reason)")
             }
-            do {
+            return Self.attempt(on: path) {
                 if item.method == .delete {
                     try Self.remove(url, unlockingFolders: rule?.unlocksReadOnlyFolders ?? false)
                 } else {
                     try env.trasher.trash(url)
                 }
-                return .done
-            } catch let error as CocoaError where error.code == .fileNoSuchFile {
-                // Gone as a whole: it vanished since step 2. Still there: only part of it went, which is a failure.
-                if let reason = Self.missingReason(at: path) { return .skip(reason) }
-                return .failed(error.localizedDescription)
-            } catch {
-                return .failed(error.localizedDescription)
             }
         }
+    }
+
+    /// Runs the action on the item at `path`, which has passed every check.
+    private static func attempt(on path: String, _ action: () throws -> Void) -> Outcome {
+        do {
+            try action()
+            return .done
+        } catch let error as CocoaError where error.code == .fileNoSuchFile {
+            // Gone as a whole: it vanished since step 2. Still there: only part of it went, which is a failure.
+            if let reason = missingReason(at: path) { return .skip(reason) }
+            return .failed(error.localizedDescription)
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    /// One item of an uninstall: the app or a leftover, whichever `ruleID` says it has to be.
+    private func trash(_ item: ScanItem, ofRule ruleID: String) -> Outcome {
+        let url = item.url
+        if let reason = Self.unusableReason(for: url) { return .skip(reason) }
+        guard item.ruleID == ruleID, item.method == .trash else { return .skip("Unknown rule") }
+        let isLeftover = ruleID == UninstallRule.leftover
+        if isLeftover, !LeftoverLocations.contain(url, home: env.home) { return .skip("Not a place for leftovers") }
+        let processes = env.processes
+        if let lock = item.locks.lazy.compactMap({ $0.evaluate(processes) }).first { return .skip(lock.label) }
+        if let reason = linkedAncestorReason(for: url.path) { return .skip(reason) }
+        let verdict = isLeftover
+            ? safetyGuard.check(url, method: .trash, isCatalogItem: false) : safetyGuard.checkApp(url)
+        if case .denied(let reason) = verdict { return .skipped(reason: reason, logMessage: "SafetyGuard: \(reason)") }
+        return Self.attempt(on: url.path) { try env.trasher.trash(url) }
     }
 
     /// Step 4: a simulator is deleted by UDID, and only one that `simctl` still lists.
@@ -258,6 +314,14 @@ public actor Cleaner {
     private func currentLock(on item: ScanItem, rule: CleanupRule) -> LockReason? {
         let processes = env.processes
         return (rule.locks + item.locks).lazy.compactMap { $0.evaluate(processes) }.first
+    }
+
+    /// Why the item cannot be acted on at all: its path is not a plain one, or nothing is there (steps 1 and 2).
+    private static func unusableReason(for url: URL) -> String? {
+        guard url.isFileURL, !url.path.split(separator: "/").contains("..") else { return "Outside home folder" }
+        // Asked of the encoded path: `path` gives a NUL as it is or as a literal `%00`, depending on the macOS version.
+        guard !url.path(percentEncoded: true).contains("%00") else { return "Invalid path" }
+        return missingReason(at: url.path)
     }
 
     /// `"No longer exists"` when nothing is at `path` (not even a link), another reason when `lstat` fails for
