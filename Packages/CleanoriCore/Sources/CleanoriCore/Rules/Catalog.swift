@@ -232,6 +232,15 @@ public enum Catalog {
             ])
         ),
         CleanupRule(
+            id: "cache.browsers",
+            title: "Browser & Electron caches",
+            group: .browserCaches,
+            method: .delete,
+            defaultSelection: .never,
+            regenerateHint: "Pages and scripts are downloaded again, so the first start is slower. Logins and history are kept",
+            discover: Discovery.browserAndElectronCaches()
+        ),
+        CleanupRule(
             id: "sim.devices",
             title: "iOS Simulators",
             group: .simulators,

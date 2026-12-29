@@ -67,7 +67,7 @@ enum Discovery {
     // MARK: - Internals
 
     /// A real (non-link) file or folder found on disk.
-    private struct Entry {
+    struct Entry {
         let url: URL
         let isDirectory: Bool
         let modified: Date?
@@ -102,7 +102,7 @@ enum Discovery {
     }
 
     /// The child folders of `dir` (no files, no links), sorted by name.
-    private static func listSubdirectories(of dir: URL) -> [Entry] {
+    static func listSubdirectories(of dir: URL) -> [Entry] {
         listChildren(of: dir).filter(\.isDirectory)
     }
 

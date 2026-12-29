@@ -424,7 +424,7 @@ struct JunkTableView: View {
         func counted(_ noun: String) -> String { count == 1 ? "1 \(noun)" : "\(count) \(noun)s" }
         switch group.id {
         case .xcodeDerivedData: return counted("project")
-        case .nodeModules, .projectBuilds, .rustTargets, .flutterBuilds, .swiftBuilds, .toolCaches:
+        case .nodeModules, .projectBuilds, .rustTargets, .flutterBuilds, .swiftBuilds, .toolCaches, .browserCaches:
             return counted("folder")
         case .simulators: return counted("device")
         case .archives: return counted("archive")

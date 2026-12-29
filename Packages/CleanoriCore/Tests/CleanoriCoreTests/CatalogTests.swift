@@ -304,7 +304,7 @@ private func names(_ items: [DiscoveredItem]) -> [String] {
     #expect(RuleGroup.allCases.map(\.title) == [
         "Xcode DerivedData", "node_modules", "Package caches", "Project builds",
         "Rust target", "Flutter builds", "Swift .build", "Gradle caches",
-        "Other tool caches", "iOS Simulators", "Old Android SDKs", "iOS DeviceSupport",
+        "Other tool caches", "Browser & Electron caches", "iOS Simulators", "Old Android SDKs", "iOS DeviceSupport",
         "Xcode Archives", "Android emulators",
     ])
 }
@@ -325,6 +325,7 @@ private func names(_ items: [DiscoveredItem]) -> [String] {
         ("gradle.caches", .gradle, .delete, .always, [.androidStudio, .gradleDaemon], "Gradle caches"),
         ("gradle.wrappers", .gradle, .delete, .always, [.gradleDaemon], "Old wrappers"),
         ("cache.tools", .toolCaches, .delete, .always, [], "Other tool caches"),
+        ("cache.browsers", .browserCaches, .delete, .never, [], "Browser & Electron caches"),
         ("xcode.deviceSupport", .deviceSupport, .trash, .never, [.xcode], "iOS DeviceSupport"),
         ("xcode.archives", .archives, .trash, .never, [], "Xcode Archives"),
     ]

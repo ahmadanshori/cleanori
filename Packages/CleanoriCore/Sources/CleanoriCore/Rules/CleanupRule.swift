@@ -11,6 +11,7 @@ public enum RuleGroup: String, CaseIterable, Sendable {
     case swiftBuilds
     case gradle
     case toolCaches
+    case browserCaches
     case simulators
     case androidSDK
     case deviceSupport
@@ -28,6 +29,7 @@ public enum RuleGroup: String, CaseIterable, Sendable {
         case .swiftBuilds: "Swift .build"
         case .gradle: "Gradle caches"
         case .toolCaches: "Other tool caches"
+        case .browserCaches: "Browser & Electron caches"
         case .simulators: "iOS Simulators"
         case .androidSDK: "Old Android SDKs"
         case .deviceSupport: "iOS DeviceSupport"
